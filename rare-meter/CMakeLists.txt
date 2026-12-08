@@ -105,6 +105,23 @@ target_sources(RareMeter
         src/dsp/ReferencePlayer.h
         src/dsp/ComparisonEngine.cpp
         src/dsp/ComparisonEngine.h
+        src/ui/DesignTokens.h
+        src/ui/themes/ModernTheme.h
+        src/ui/themes/EightBitTheme.h
+        src/ui/RareLookAndFeel.cpp
+        src/ui/RareLookAndFeel.h
+        src/ui/TopBarComponent.cpp
+        src/ui/TopBarComponent.h
+        src/ui/TimelineComponent.cpp
+        src/ui/TimelineComponent.h
+        src/ui/LoudnessPanel.cpp
+        src/ui/LoudnessPanel.h
+        src/ui/StereoPanel.cpp
+        src/ui/StereoPanel.h
+        src/ui/SpectrumPanel.cpp
+        src/ui/SpectrumPanel.h
+        src/ui/ReferencePanel.cpp
+        src/ui/ReferencePanel.h
         src/plugin/PluginProcessor.cpp
         src/plugin/PluginProcessor.h
         src/plugin/PluginEditor.cpp
@@ -149,6 +166,7 @@ if(RARE_METER_BUILD_TESTS)
         tests/LoudnessTests.cpp
         tests/StereoSpectrumTests.cpp
         tests/PlatformAndReferenceTests.cpp
+        tests/ProcessorAndPerformanceTests.cpp
     )
 
     target_include_directories(RareMeterTests
