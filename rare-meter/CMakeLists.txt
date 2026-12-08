@@ -88,6 +88,17 @@ clap_juce_extensions_plugin(
 
 target_sources(RareMeter
     PRIVATE
+        src/dsp/LockFreeRingBuffer.h
+        src/dsp/KWeightingFilter.cpp
+        src/dsp/KWeightingFilter.h
+        src/dsp/TruePeakMeter.cpp
+        src/dsp/TruePeakMeter.h
+        src/dsp/LoudnessEngine.cpp
+        src/dsp/LoudnessEngine.h
+        src/dsp/StereoAnalyzer.cpp
+        src/dsp/StereoAnalyzer.h
+        src/dsp/SpectrumAnalyzer.cpp
+        src/dsp/SpectrumAnalyzer.h
         src/plugin/PluginProcessor.cpp
         src/plugin/PluginProcessor.h
         src/plugin/PluginEditor.cpp
@@ -129,6 +140,8 @@ if(RARE_METER_BUILD_TESTS)
     # Link directly against RareMeter shared code static library so JUCE compiles only ONCE
     add_executable(RareMeterTests
         tests/PassThroughTests.cpp
+        tests/LoudnessTests.cpp
+        tests/StereoSpectrumTests.cpp
     )
 
     target_include_directories(RareMeterTests
