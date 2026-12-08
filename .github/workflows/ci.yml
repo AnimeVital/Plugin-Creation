@@ -1,0 +1,119 @@
+name: Build & Validate Rare Meter
+
+on:
+  push:
+    branches: [ main, "feat/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows (x64 MSVC)
+            os: windows-latest
+            generator: "Visual Studio 17 2022"
+            pluginval_asset: pluginval_Windows.zip
+          - name: macOS (Universal arm64 + x86_64)
+            os: macos-15
+            generator: "Xcode"
+            pluginval_asset: pluginval_macOS.zip
+          - name: Linux (x64 GCC)
+            os: ubuntu-24.04
+            generator: "Ninja"
+            pluginval_asset: pluginval_Linux.zip
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux JUCE dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev xvfb
+
+      - name: Configure CMake (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cmake -S rare-meter -B build -G "${{ matrix.generator }}" -A x64
+
+      - name: Configure CMake (macOS Universal)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cmake -S rare-meter -B build -G "${{ matrix.generator }}" \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+
+      - name: Configure CMake (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cmake -S rare-meter -B build -G "${{ matrix.generator }}" -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build plugins and tests
+        shell: bash
+        run: |
+          cmake --build build --config Release --parallel
+
+      - name: Run Catch2 unit tests
+        shell: bash
+        run: |
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Download pluginval v1.0.4
+        shell: bash
+        run: |
+          mkdir -p pluginval_bin
+          curl -fSL "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/${{ matrix.pluginval_asset }}" -o pluginval.zip
+          (cd pluginval_bin && cmake -E tar xf ../pluginval.zip)
+
+      - name: Run pluginval (Windows VST3, strictness 10)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vst3 = Get-ChildItem -Path build -Recurse -Filter "Rare Meter.vst3" | Select-Object -First 1 -ExpandProperty FullName
+          Write-Host "Validating VST3: $vst3"
+          .\pluginval_bin\pluginval.exe --strictness-level 10 --validate-in-process --validate "$vst3"
+
+      - name: Run pluginval (macOS VST3 & AU, strictness 10)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          xattr -dr com.apple.quarantine ./pluginval_bin/pluginval.app || true
+          VST3_PATH=$(find build -name "Rare Meter.vst3" -print -quit)
+          AU_PATH=$(find build -name "Rare Meter.component" -print -quit)
+          echo "Validating VST3: $VST3_PATH"
+          ./pluginval_bin/pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --validate "$VST3_PATH"
+          echo "Validating AU: $AU_PATH"
+          ./pluginval_bin/pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --validate "$AU_PATH"
+
+      - name: Run pluginval (Linux VST3, strictness 10)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          VST3_PATH=$(find build -name "Rare Meter.vst3" -print -quit)
+          chmod +x ./pluginval_bin/pluginval
+          echo "Validating VST3: $VST3_PATH"
+          xvfb-run -a ./pluginval_bin/pluginval --strictness-level 10 --validate-in-process --validate "$VST3_PATH"
+
+      - name: Stage build artifacts
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          find build/RareMeter_artefacts -maxdepth 4 \( -name "*.vst3" -o -name "*.component" -o -name "*.clap" -o -name "Rare Meter" -o -name "Rare Meter.exe" -o -name "Rare Meter.app" \) -exec cp -R {} artifacts/ \;
+          ls -la artifacts
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rare-meter-${{ runner.os }}
+          path: artifacts/

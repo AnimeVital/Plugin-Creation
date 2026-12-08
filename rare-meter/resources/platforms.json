@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "platforms": [
+    {
+      "id": "spotify_normal",
+      "name": "Spotify",
+      "mode": "Normal",
+      "group": "Spotify",
+      "normalizes": true,
+      "targetLufs": -14.0,
+      "allowTurnUp": true,
+      "truePeakCeilingDb": -1.0,
+      "usesLimiterOnBoost": true,
+      "notes": "Spotify Normal loudness normalization (-14 LUFS). Turns loud tracks down and quiet tracks up with a -1.0 dBTP ceiling limiter."
+    },
+    {
+      "id": "spotify_loud",
+      "name": "Spotify Loud",
+      "mode": "Loud",
+      "group": "Spotify",
+      "normalizes": true,
+      "targetLufs": -11.0,
+      "allowTurnUp": true,
+      "truePeakCeilingDb": -2.0,
+      "usesLimiterOnBoost": true,
+      "notes": "Spotify Loud mode (-11 LUFS) with a -2.0 dBTP limiter ceiling."
+    },
+    {
+      "id": "spotify_quiet",
+      "name": "Spotify Quiet",
+      "mode": "Quiet",
+      "group": "Spotify",
+      "normalizes": true,
+      "targetLufs": -19.0,
+      "allowTurnUp": true,
+      "truePeakCeilingDb": -1.0,
+      "usesLimiterOnBoost": false,
+      "notes": "Spotify Quiet mode (-19 LUFS) with -1.0 dBTP headroom ceiling."
+    },
+    {
+      "id": "apple_music",
+      "name": "Apple Music",
+      "mode": "Sound Check",
+      "group": "Apple Music",
+      "normalizes": true,
+      "targetLufs": -16.0,
+      "allowTurnUp": true,
+      "truePeakCeilingDb": -1.0,
+      "usesLimiterOnBoost": false,
+      "notes": "Apple Music Sound Check (-16 LUFS). Turns loud tracks down and quiet tracks up without exceeding -1.0 dBTP peak headroom."
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "mode": "Default",
+      "group": "YouTube",
+      "normalizes": true,
+      "targetLufs": -14.0,
+      "allowTurnUp": false,
+      "truePeakCeilingDb": -1.0,
+      "usesLimiterOnBoost": false,
+      "notes": "YouTube loudness normalization (-14 LUFS, turn-down only; quiet tracks are not boosted)."
+    },
+    {
+      "id": "tidal",
+      "name": "Tidal",
+      "mode": "Default",
+      "group": "Tidal",
+      "normalizes": true,
+      "targetLufs": -14.0,
+      "allowTurnUp": false,
+      "truePeakCeilingDb": -1.0,
+      "usesLimiterOnBoost": false,
+      "notes": "Tidal loudness normalization (-14 LUFS, turn-down only)."
+    },
+    {
+      "id": "amazon_music",
+      "name": "Amazon Music",
+      "mode": "Default",
+      "group": "Amazon Music",
+      "normalizes": true,
+      "targetLufs": -14.0,
+      "allowTurnUp": false,
+      "truePeakCeilingDb": -2.0,
+      "usesLimiterOnBoost": false,
+      "notes": "Amazon Music loudness normalization (-14 LUFS, turn-down only; -2.0 dBTP recommended ceiling)."
+    },
+    {
+      "id": "soundcloud",
+      "name": "SoundCloud",
+      "mode": "Default",
+      "group": "SoundCloud",
+      "normalizes": false,
+      "targetLufs": -14.0,
+      "allowTurnUp": false,
+      "truePeakCeilingDb": -1.0,
+      "usesLimiterOnBoost": false,
+      "notes": "SoundCloud does not apply loudness normalization (0.0 dB). Keep True Peak at or below -1.0 dBTP to avoid codec clipping."
+    }
+  ]
+}
