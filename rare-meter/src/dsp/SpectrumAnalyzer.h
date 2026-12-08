@@ -92,14 +92,17 @@ private:
     void rebuildFftIfNeeded (int fftOrder);
     void computeFromRing (const SpectrumConfig& config);
 
+    struct Storage
+    {
+        LockFreeSpscQueue<StereoPair, 32768> audioFifo {};
+        std::array<float, kMaxFftSize> ringLeft {};
+        std::array<float, kMaxFftSize> ringRight {};
+        std::array<std::array<float, kNumDisplayBins>, kSpectrogramRows> spectrogram {};
+    };
+
     double sampleRate = 48000.0;
+    std::unique_ptr<Storage> storage;
 
-    // Audio -> UI lock-free FIFO
-    LockFreeSpscQueue<StereoPair, 32768> audioFifo {};
-
-    // UI-thread sample history ring buffer
-    std::array<float, kMaxFftSize> ringLeft {};
-    std::array<float, kMaxFftSize> ringRight {};
     int ringWritePos = 0;
     int samplesAvailable = 0;
 
@@ -114,7 +117,6 @@ private:
     std::array<float, kNumDisplayBins> averageDb {};
     uint64_t averageFrames = 0;
 
-    std::array<std::array<float, kNumDisplayBins>, kSpectrogramRows> spectrogram {};
     int spectrogramHead = 0;
     int spectrogramValidRows = 0;
 };

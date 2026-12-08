@@ -139,6 +139,7 @@ int SpectrumAnalyzer::frequencyToBinIndex (double freqHz) noexcept
 }
 
 SpectrumAnalyzer::SpectrumAnalyzer()
+    : storage (std::make_unique<Storage>())
 {
     for (int i = 0; i < kNumDisplayBins; ++i)
         binFreqsHz[static_cast<size_t> (i)] = binIndexToFrequency (i);
@@ -171,16 +172,16 @@ void SpectrumAnalyzer::prepare (double newSampleRate) noexcept
 
 void SpectrumAnalyzer::reset() noexcept
 {
-    audioFifo.reset();
-    ringLeft.fill (0.0f);
-    ringRight.fill (0.0f);
+    storage->audioFifo.reset();
+    storage->ringLeft.fill (0.0f);
+    storage->ringRight.fill (0.0f);
     ringWritePos = 0;
     samplesAvailable = 0;
     currentDb.fill (kMinDb);
     peakHoldDb.fill (kMinDb);
     averageDb.fill (kMinDb);
     averageFrames = 0;
-    for (auto& row : spectrogram)
+    for (auto& row : storage->spectrogram)
         row.fill (kMinDb);
     spectrogramHead = 0;
     spectrogramValidRows = 0;
@@ -206,7 +207,7 @@ void SpectrumAnalyzer::pushAudioBlock (const float* const* channelData, int numC
     const float* right = (numChannels > 1 && channelData[1] != nullptr) ? channelData[1] : left;
 
     for (int i = 0; i < numSamples; ++i)
-        audioFifo.push (StereoPair { left[i], right[i] });
+        storage->audioFifo.push (StereoPair { left[i], right[i] });
 }
 
 bool SpectrumAnalyzer::processPendingOnUiThread (const SpectrumConfig& config)
@@ -217,14 +218,14 @@ bool SpectrumAnalyzer::processPendingOnUiThread (const SpectrumConfig& config)
     size_t totalPulled = 0;
     while (true)
     {
-        const size_t n = audioFifo.popBatch (batch, 1024);
+        const size_t n = storage->audioFifo.popBatch (batch, 1024);
         if (n == 0)
             break;
 
         for (size_t i = 0; i < n; ++i)
         {
-            ringLeft[static_cast<size_t> (ringWritePos)] = batch[i].left;
-            ringRight[static_cast<size_t> (ringWritePos)] = batch[i].right;
+            storage->ringLeft[static_cast<size_t> (ringWritePos)] = batch[i].left;
+            storage->ringRight[static_cast<size_t> (ringWritePos)] = batch[i].right;
             ringWritePos = (ringWritePos + 1) & (kMaxFftSize - 1);
         }
         totalPulled += n;
@@ -255,8 +256,8 @@ void SpectrumAnalyzer::computeFromRing (const SpectrumConfig& config)
         for (int i = 0; i < fftSize; ++i)
         {
             const int idx = (startPos + i) & (kMaxFftSize - 1);
-            tempA[static_cast<size_t> (i)] = ringLeft[static_cast<size_t> (idx)];
-            tempB[static_cast<size_t> (i)] = ringRight[static_cast<size_t> (idx)];
+            tempA[static_cast<size_t> (i)] = storage->ringLeft[static_cast<size_t> (idx)];
+            tempB[static_cast<size_t> (i)] = storage->ringRight[static_cast<size_t> (idx)];
         }
         computeMagnitudePowerSpectrum (*fft, window, tempA.data(), fftSize, fftBuffer, powerA);
         computeMagnitudePowerSpectrum (*fft, window, tempB.data(), fftSize, fftBuffer, powerB);
@@ -268,8 +269,8 @@ void SpectrumAnalyzer::computeFromRing (const SpectrumConfig& config)
         for (int i = 0; i < fftSize; ++i)
         {
             const int idx = (startPos + i) & (kMaxFftSize - 1);
-            tempA[static_cast<size_t> (i)] = extractChannelSample (ringLeft[static_cast<size_t> (idx)],
-                                                                   ringRight[static_cast<size_t> (idx)],
+            tempA[static_cast<size_t> (i)] = extractChannelSample (storage->ringLeft[static_cast<size_t> (idx)],
+                                                                   storage->ringRight[static_cast<size_t> (idx)],
                                                                    config.channelMode);
         }
         computeMagnitudePowerSpectrum (*fft, window, tempA.data(), fftSize, fftBuffer, powerA);
@@ -302,7 +303,7 @@ void SpectrumAnalyzer::computeFromRing (const SpectrumConfig& config)
 
     // Push into spectrogram waterfall
     spectrogramHead = (spectrogramHead + 1) % kSpectrogramRows;
-    spectrogram[static_cast<size_t> (spectrogramHead)] = frameDb;
+    storage->spectrogram[static_cast<size_t> (spectrogramHead)] = frameDb;
     if (spectrogramValidRows < kSpectrogramRows)
         ++spectrogramValidRows;
 }
@@ -311,7 +312,7 @@ const std::array<float, SpectrumAnalyzer::kNumDisplayBins>& SpectrumAnalyzer::ge
 {
     const int clamped = std::clamp (ageIndex, 0, kSpectrogramRows - 1);
     const int idx = (spectrogramHead - clamped + kSpectrogramRows) % kSpectrogramRows;
-    return spectrogram[static_cast<size_t> (idx)];
+    return storage->spectrogram[static_cast<size_t> (idx)];
 }
 
 void SpectrumAnalyzer::computeStaticSpectrum (const float* left,

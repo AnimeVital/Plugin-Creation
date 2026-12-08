@@ -6,6 +6,10 @@ namespace rare::dsp
 {
 
 LoudnessEngine::LoudnessEngine()
+    : intHistCounts (kHistNumBins, 0),
+      intHistEnergySum (kHistNumBins, 0.0),
+      lraHistCounts (kHistNumBins, 0),
+      lraHistEnergySum (kHistNumBins, 0.0)
 {
     prepare (48000.0, 2);
 }
@@ -40,13 +44,13 @@ void LoudnessEngine::reset() noexcept
     momentaryEnergySum = 0.0;
     shortTermEnergySum = 0.0;
 
-    intHistCounts.fill (0);
-    intHistEnergySum.fill (0.0);
+    std::fill (intHistCounts.begin(), intHistCounts.end(), uint64_t { 0 });
+    std::fill (intHistEnergySum.begin(), intHistEnergySum.end(), 0.0);
     intTotalGatedAbsCount = 0;
     intTotalGatedAbsEnergy = 0.0;
 
-    lraHistCounts.fill (0);
-    lraHistEnergySum.fill (0.0);
+    std::fill (lraHistCounts.begin(), lraHistCounts.end(), uint64_t { 0 });
+    std::fill (lraHistEnergySum.begin(), lraHistEnergySum.end(), 0.0);
     lraTotalGatedAbsCount = 0;
     lraTotalGatedAbsEnergy = 0.0;
 

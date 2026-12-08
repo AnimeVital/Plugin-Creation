@@ -4,6 +4,7 @@
 #include "TruePeakMeter.h"
 #include <array>
 #include <cstdint>
+#include <vector>
 
 namespace rare::dsp
 {
@@ -129,15 +130,15 @@ private:
     double momentaryEnergySum = 0.0;
     double shortTermEnergySum = 0.0;
 
-    // Integrated loudness histogram (400 ms blocks, 100 ms hop)
-    std::array<uint64_t, kHistNumBins> intHistCounts {};
-    std::array<double, kHistNumBins> intHistEnergySum {};
+    // Integrated loudness histogram (400 ms blocks, 100 ms hop) — allocated once in constructor
+    std::vector<uint64_t> intHistCounts;
+    std::vector<double> intHistEnergySum;
     uint64_t intTotalGatedAbsCount = 0;
     double intTotalGatedAbsEnergy = 0.0;
 
-    // LRA histogram (3000 ms blocks, 100 ms hop)
-    std::array<uint64_t, kHistNumBins> lraHistCounts {};
-    std::array<double, kHistNumBins> lraHistEnergySum {};
+    // LRA histogram (3000 ms blocks, 100 ms hop) — allocated once in constructor
+    std::vector<uint64_t> lraHistCounts;
+    std::vector<double> lraHistEnergySum;
     uint64_t lraTotalGatedAbsCount = 0;
     double lraTotalGatedAbsEnergy = 0.0;
 
