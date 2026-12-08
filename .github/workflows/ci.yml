@@ -16,15 +16,12 @@ jobs:
         include:
           - name: Windows (x64 MSVC)
             os: windows-latest
-            generator: "Visual Studio 17 2022"
             pluginval_asset: pluginval_Windows.zip
           - name: macOS (Universal arm64 + x86_64)
             os: macos-15
-            generator: "Xcode"
             pluginval_asset: pluginval_macOS.zip
           - name: Linux (x64 GCC)
             os: ubuntu-24.04
-            generator: "Ninja"
             pluginval_asset: pluginval_Linux.zip
 
     steps:
@@ -43,13 +40,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          cmake -S rare-meter -B build -G "${{ matrix.generator }}" -A x64
+          cmake -S rare-meter -B build -A x64
 
       - name: Configure CMake (macOS Universal)
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          cmake -S rare-meter -B build -G "${{ matrix.generator }}" \
+          cmake -S rare-meter -B build -G Xcode \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
 
@@ -57,7 +54,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          cmake -S rare-meter -B build -G "${{ matrix.generator }}" -DCMAKE_BUILD_TYPE=Release
+          cmake -S rare-meter -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build plugins and tests
         shell: bash
@@ -93,8 +90,17 @@ jobs:
           AU_PATH=$(find build -name "Rare Meter.component" -print -quit)
           echo "Validating VST3: $VST3_PATH"
           ./pluginval_bin/pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --validate "$VST3_PATH"
-          echo "Validating AU: $AU_PATH"
-          ./pluginval_bin/pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --validate "$AU_PATH"
+
+          echo "Installing & registering AU component for CoreAudio discovery..."
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          rm -rf "$HOME/Library/Audio/Plug-Ins/Components/Rare Meter.component"
+          cp -R "$AU_PATH" "$HOME/Library/Audio/Plug-Ins/Components/"
+          killall -9 AudioComponentRegistrar || true
+          auval -a > /dev/null || true
+          echo "Running auval on AU..."
+          auval -v aufx Rmtr Rrmc
+          echo "Validating AU with pluginval strictness 10..."
+          ./pluginval_bin/pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --validate "$HOME/Library/Audio/Plug-Ins/Components/Rare Meter.component"
 
       - name: Run pluginval (Linux VST3, strictness 10)
         if: runner.os == 'Linux'
