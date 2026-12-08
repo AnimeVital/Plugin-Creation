@@ -99,6 +99,12 @@ target_sources(RareMeter
         src/dsp/StereoAnalyzer.h
         src/dsp/SpectrumAnalyzer.cpp
         src/dsp/SpectrumAnalyzer.h
+        src/dsp/PlatformModel.cpp
+        src/dsp/PlatformModel.h
+        src/dsp/ReferencePlayer.cpp
+        src/dsp/ReferencePlayer.h
+        src/dsp/ComparisonEngine.cpp
+        src/dsp/ComparisonEngine.h
         src/plugin/PluginProcessor.cpp
         src/plugin/PluginProcessor.h
         src/plugin/PluginEditor.cpp
@@ -142,6 +148,7 @@ if(RARE_METER_BUILD_TESTS)
         tests/PassThroughTests.cpp
         tests/LoudnessTests.cpp
         tests/StereoSpectrumTests.cpp
+        tests/PlatformAndReferenceTests.cpp
     )
 
     target_include_directories(RareMeterTests
