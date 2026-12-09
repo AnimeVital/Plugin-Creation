@@ -23,5 +23,19 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
+## Updating Rare Meter (1-Click & Optional Auto-Update)
+The plugin binary itself makes **zero network calls** (staying 100% offline inside your DAW). To avoid manual reinstalling while we iterate:
+
+- **Updating your DAW** (FL Studio, Ableton, Logic, Reaper, Bitwig, Studio One) **never removes Rare Meter** — it stays installed in your OS's shared plugin folders.
+- **Updating Rare Meter (Windows):** Double-click [`scripts/Update Rare Meter.bat`](scripts/Update%20Rare%20Meter.bat) anytime, or enable hands-free logon auto-updates once via PowerShell:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File rare-meter\scripts\update-rare-meter.ps1 -InstallAutoUpdate
+  ```
+- **Updating Rare Meter (macOS):** Double-click [`scripts/Update Rare Meter.command`](scripts/Update%20Rare%20Meter.command) anytime, or enable hands-free background auto-updates once via Terminal:
+  ```bash
+  ./rare-meter/scripts/update-rare-meter.sh --install-auto-update
+  ```
+*(Both updaters automatically skip updating while any DAW is open and refresh macOS Audio Units + Gatekeeper quarantine automatically. While the repo is private, sign in once with `gh auth login`.)*
+
 ## Updating Streaming Platform Targets
 All streaming platform targets, up/down normalization rules, and True Peak ceilings live in [`resources/platforms.json`](resources/platforms.json) — no C++ changes required.

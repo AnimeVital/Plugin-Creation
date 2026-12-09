@@ -123,3 +123,40 @@ jobs:
         with:
           name: rare-meter-${{ runner.os }}
           path: artifacts/
+
+  publish-latest:
+    name: Publish Rolling 'latest' Release
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows & macOS build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+
+      - name: Package release zips & version.txt
+        run: |
+          mkdir -p release_assets
+          echo "${GITHUB_SHA::12}" > release_assets/version.txt
+          (cd downloaded/rare-meter-Windows && zip -qr ../../release_assets/Rare-Meter-Windows-x64.zip .)
+          (cd downloaded/rare-meter-macOS && zip -qr ../../release_assets/Rare-Meter-macOS-Universal.zip .)
+          ls -lh release_assets/
+
+      - name: Publish rolling 'latest' pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload latest release_assets/* --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release edit latest --repo "${GITHUB_REPOSITORY}" \
+              --title "Rare Meter — Latest Dev Build (${GITHUB_SHA::7})" \
+              --notes "Rolling latest build from \`${GITHUB_REF_NAME}\` (\`${GITHUB_SHA::12}\`). Verified with Catch2 (EBU 3341/3342) and \`pluginval\` strictness 10 on Windows, macOS Universal, and Linux."
+          else
+            gh release create latest release_assets/* --repo "${GITHUB_REPOSITORY}" \
+              --prerelease \
+              --title "Rare Meter — Latest Dev Build (${GITHUB_SHA::7})" \
+              --notes "Rolling latest build from \`${GITHUB_REF_NAME}\` (\`${GITHUB_SHA::12}\`). Verified with Catch2 (EBU 3341/3342) and \`pluginval\` strictness 10 on Windows, macOS Universal, and Linux."
+          fi
