@@ -5,40 +5,47 @@
 namespace rare::ui
 {
 
+/**
+ * Modern Theme — inspired by FabFilter Pro-Q 3:
+ * Ultra-clean charcoal-obsidian graphite surfaces, razor-thin hairlines,
+ * warm luminous gold Mix display, crisp ice-cyan Reference comparison,
+ * and floating translucent pill controls.
+ */
 inline DesignTokens makeModernTheme()
 {
     DesignTokens t;
     t.id = ThemeId::Modern;
     t.name = "Modern";
 
-    // Obsidian Studio Glass + Luminous Phosphor palette
-    t.bgCanvas        = juce::Colour (0xff07090e);
-    t.bgPanel         = juce::Colour (0xff10151f);
-    t.bgPanelTop      = juce::Colour (0xff171f2e);
-    t.bgPanelElevated = juce::Colour (0xff182132);
-    t.bgMeterWell     = juce::Colour (0xff06080d);
-    t.border          = juce::Colour (0xff232f45);
-    t.borderHighlight = juce::Colour (0x1affffff);
-    t.borderAccent    = juce::Colour (0xff22d3ee);
-    t.gridLine        = juce::Colour (0xff192336);
+    // Pro-Q 3 dark charcoal-obsidian & refined graphite glass
+    t.bgCanvas        = juce::Colour (0xff0c0e12);
+    t.bgPanel         = juce::Colour (0xff13161c);
+    t.bgPanelTop      = juce::Colour (0xff191d25);
+    t.bgPanelElevated = juce::Colour (0xff1c212b);
+    t.bgMeterWell     = juce::Colour (0xff0a0c10);
+    t.border          = juce::Colour (0xff262c38);
+    t.borderHighlight = juce::Colour (0x16ffffff);
+    t.borderAccent    = juce::Colour (0xfff5b841);
+    t.gridLine        = juce::Colour (0xff1c212b);
 
-    t.textPrimary     = juce::Colour (0xfff8fafc);
-    t.textSecondary   = juce::Colour (0xff94a3b8);
-    t.textMuted       = juce::Colour (0xff5b6b84);
+    t.textPrimary     = juce::Colour (0xfff3f5f8);
+    t.textSecondary   = juce::Colour (0xff97a1b3);
+    t.textMuted       = juce::Colour (0xff5c6575);
 
-    t.accentPrimary   = juce::Colour (0xff22d3ee); // luminous electric cyan (Mix A)
-    t.accentSecondary = juce::Colour (0xffa78bfa); // studio violet (Short-Term / Avg)
-    t.accentReference = juce::Colour (0xfff43f8e); // vibrant rose-magenta (Reference B)
-    t.accentPreview   = juce::Colour (0xfff59e0b); // solar amber (PREVIEW)
+    // Signature Pro-Q 3 Warm Luminous Gold (Mix) vs Ice-Cyan (Reference)
+    t.accentPrimary   = juce::Colour (0xfff5b841); // Pro-Q 3 warm amber-gold
+    t.accentSecondary = juce::Colour (0xff818cf8); // sleek indigo-violet (Short-Term / Avg)
+    t.accentReference = juce::Colour (0xff38bdf8); // crisp ice-cyan (Reference B)
+    t.accentPreview   = juce::Colour (0xfff97316); // vibrant studio orange (PREVIEW)
     t.accentSnapshot  = juce::Colour (0xff2dd4bf); // mint-teal (Frozen Snapshot)
 
-    t.meterSafe       = juce::Colour (0xff10b981);
-    t.meterTarget     = juce::Colour (0xff22d3ee);
-    t.meterHot        = juce::Colour (0xfff59e0b);
-    t.meterClip       = juce::Colour (0xfff43f5e);
+    t.meterSafe       = juce::Colour (0xff22c55e); // refined studio emerald
+    t.meterTarget     = juce::Colour (0xfff5b841); // warm gold target zone
+    t.meterHot        = juce::Colour (0xfff97316); // warm amber-orange
+    t.meterClip       = juce::Colour (0xfff43f5e); // crisp rose-red clip
 
-    t.diffPlus        = juce::Colour (0xfffb923c);
-    t.diffMinus       = juce::Colour (0xff38bdf8);
+    t.diffPlus        = juce::Colour (0xfff5b841); // gold = mix louder
+    t.diffMinus       = juce::Colour (0xff38bdf8); // cyan = mix lighter
 
     t.cornerRadius            = 10.0f;
     t.borderThickness         = 1.0f;
@@ -46,16 +53,18 @@ inline DesignTokens makeModernTheme()
     t.meterSegmentHeight      = 4.0f;
     t.meterSegmentGap         = 1.0f;
 
+    t.pillButtons             = true;
     t.meterSegmented          = false;
     t.steppedCurves           = false;
     t.crtScanlines            = false;
-    t.crtGlow                 = true;  // subtle studio phosphor glow on curves/hero
+    t.lcdDotMatrix            = false;
+    t.crtGlow                 = true;  // subtle luminous Pro-Q 3 curve & readout glow
     t.pixelFontStyle          = false;
     t.drawPixelCornerBrackets = false;
 
     t.heroReadoutSize  = 44.0f;
     t.metricValueSize  = 17.5f;
-    t.sectionTitleSize = 12.0f;
+    t.sectionTitleSize = 11.5f;
     t.bodySize         = 11.5f;
     t.captionSize      = 10.0f;
 

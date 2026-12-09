@@ -5,6 +5,7 @@
 #include "dsp/LoudnessEngine.h"
 #include "dsp/PlatformModel.h"
 #include "dsp/ReferencePlayer.h"
+#include "dsp/RetroSfxSynth.h"
 #include "dsp/SpectrumAnalyzer.h"
 #include "dsp/StereoAnalyzer.h"
 #include "ui/DesignTokens.h"
@@ -92,6 +93,13 @@ public:
     rare::ui::ThemeId getTheme() const noexcept;
     bool getCrtGlowEnabled() const noexcept;
 
+    void setEightBitPalette (rare::ui::EightBitPalette palette) noexcept;
+    rare::ui::EightBitPalette getEightBitPalette() const noexcept;
+
+    void setRetroSfxEnabled (bool enabled) noexcept;
+    bool getRetroSfxEnabled() const noexcept;
+    void triggerRetroSfx (rare::dsp::RetroSfxId sfx) noexcept;
+
     void setLayoutPreset (rare::ui::LayoutPreset preset) noexcept;
     rare::ui::LayoutPreset getLayoutPreset() const noexcept;
 
@@ -116,6 +124,7 @@ private:
     rare::dsp::SpectrumAnalyzer spectrumAnalyzer;
     rare::dsp::PlatformModel platformModel;
     rare::dsp::ReferencePlayer referencePlayer;
+    rare::dsp::RetroSfxSynth retroSfx;
 
     // Lock-free audio -> UI transport
     rare::dsp::SeqlockBox<rare::dsp::LoudnessSnapshot> loudnessBox;
@@ -143,7 +152,9 @@ private:
 
     std::atomic<int> levelMatchMode { 0 };
     std::atomic<int> themeId { 0 };
+    std::atomic<int> eightBitPalette { 0 };
     std::atomic<bool> crtGlowEnabled { true };
+    std::atomic<bool> retroSfxEnabled { true };
     std::atomic<int> layoutPreset { 0 };
 
     // Spectrum config atomics

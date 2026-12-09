@@ -51,6 +51,7 @@ void RareMeterAudioProcessor::prepareToPlay (double sampleRate, int)
     spectrumAnalyzer.prepare (currentSampleRate);
     referencePlayer.prepare (currentSampleRate);
     referencePlayer.resetCrossfade();
+    retroSfx.prepare (currentSampleRate);
 
     previewSmoothedGain = 1.0f;
     previewGainSmoothCoeff = static_cast<float> (1.0 - std::exp (-1.0 / (0.015 * currentSampleRate)));
@@ -208,11 +209,24 @@ void RareMeterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const bool refModifiedBuffer = referencePlayer.processAudio (
         buffer, dawTimeSec, isPlaying, listenRef, refGainLinear);
 
+    auto applyRetroSfxIfActive = [&] () noexcept
+    {
+        const bool sfxAllowed = (! isNonRealtime())
+            && (getTheme() == rare::ui::ThemeId::EightBit)
+            && getRetroSfxEnabled();
+        float* writePtrs[2] = {
+            buffer.getWritePointer (0),
+            (totalNumOutputChannels > 1) ? buffer.getWritePointer (1) : nullptr
+        };
+        retroSfx.processAdd (writePtrs, std::min (totalNumOutputChannels, 2), numSamples, sfxAllowed);
+    };
+
     if (refModifiedBuffer && listenRef)
     {
         // Do not stack Mix platform preview gain on top of Reference playback
         previewSmoothedGain = 1.0f;
         previewGainEngaged = false;
+        applyRetroSfxIfActive();
         return;
     }
 
@@ -221,7 +235,10 @@ void RareMeterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const bool previewActive = (platIdx >= 0);
 
     if (! previewActive && ! previewGainEngaged)
-        return; // Bit-identical pass-through!
+    {
+        applyRetroSfxIfActive();
+        return; // Bit-identical pass-through when idle!
+    }
 
     double gainDb = 0.0;
     double ceilingDb = 0.0;
@@ -249,7 +266,6 @@ void RareMeterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
         if (limiterActive && ceilingLinear > 1e-4f)
         {
-            // Clean soft-knee peak ceiling protection matching platform boost limiter
             const float peak = std::max (std::abs (sL), std::abs (sR));
             if (peak > ceilingLinear)
             {
@@ -270,6 +286,8 @@ void RareMeterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         previewSmoothedGain = 1.0f;
         previewGainEngaged = false;
     }
+
+    applyRetroSfxIfActive();
 }
 
 juce::AudioProcessorEditor* RareMeterAudioProcessor::createEditor()
@@ -355,6 +373,32 @@ bool RareMeterAudioProcessor::getCrtGlowEnabled() const noexcept
     return crtGlowEnabled.load (std::memory_order_relaxed);
 }
 
+void RareMeterAudioProcessor::setEightBitPalette (rare::ui::EightBitPalette palette) noexcept
+{
+    eightBitPalette.store (std::clamp (static_cast<int> (palette), 0, 3), std::memory_order_relaxed);
+}
+
+rare::ui::EightBitPalette RareMeterAudioProcessor::getEightBitPalette() const noexcept
+{
+    return static_cast<rare::ui::EightBitPalette> (std::clamp (eightBitPalette.load (std::memory_order_relaxed), 0, 3));
+}
+
+void RareMeterAudioProcessor::setRetroSfxEnabled (bool enabled) noexcept
+{
+    retroSfxEnabled.store (enabled, std::memory_order_relaxed);
+}
+
+bool RareMeterAudioProcessor::getRetroSfxEnabled() const noexcept
+{
+    return retroSfxEnabled.load (std::memory_order_relaxed);
+}
+
+void RareMeterAudioProcessor::triggerRetroSfx (rare::dsp::RetroSfxId sfx) noexcept
+{
+    if (getTheme() == rare::ui::ThemeId::EightBit && getRetroSfxEnabled())
+        retroSfx.trigger (sfx);
+}
+
 void RareMeterAudioProcessor::setLayoutPreset (rare::ui::LayoutPreset preset) noexcept
 {
     layoutPreset.store (static_cast<int> (preset), std::memory_order_relaxed);
@@ -395,7 +439,9 @@ void RareMeterAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 
     // UI & Meter preferences
     root.setProperty ("themeId", themeId.load (std::memory_order_relaxed), nullptr);
+    root.setProperty ("eightBitPalette", eightBitPalette.load (std::memory_order_relaxed), nullptr);
     root.setProperty ("crtGlow", crtGlowEnabled.load (std::memory_order_relaxed), nullptr);
+    root.setProperty ("retroSfx", retroSfxEnabled.load (std::memory_order_relaxed), nullptr);
     root.setProperty ("layoutPreset", layoutPreset.load (std::memory_order_relaxed), nullptr);
     root.setProperty ("levelMatchMode", levelMatchMode.load (std::memory_order_relaxed), nullptr);
 
@@ -442,7 +488,9 @@ void RareMeterAudioProcessor::setStateInformation (const void* data, int sizeInB
         apvts.replaceState (paramsTree);
 
     themeId.store (std::clamp (static_cast<int> (root.getProperty ("themeId", 0)), 0, 1), std::memory_order_relaxed);
+    eightBitPalette.store (std::clamp (static_cast<int> (root.getProperty ("eightBitPalette", 0)), 0, 3), std::memory_order_relaxed);
     crtGlowEnabled.store (static_cast<bool> (root.getProperty ("crtGlow", true)), std::memory_order_relaxed);
+    retroSfxEnabled.store (static_cast<bool> (root.getProperty ("retroSfx", true)), std::memory_order_relaxed);
     layoutPreset.store (std::clamp (static_cast<int> (root.getProperty ("layoutPreset", 0)), 0, 4), std::memory_order_relaxed);
     levelMatchMode.store (std::clamp (static_cast<int> (root.getProperty ("levelMatchMode", 0)), 0, 1), std::memory_order_relaxed);
 

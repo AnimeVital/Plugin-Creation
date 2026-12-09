@@ -13,6 +13,14 @@ enum class ThemeId : int
     EightBit = 1
 };
 
+enum class EightBitPalette : int
+{
+    ArcadeCrt = 0,
+    GameBoy   = 1,
+    Famicom   = 2,
+    AmberVfd  = 3
+};
+
 enum class LayoutPreset : int
 {
     Full      = 0,
@@ -55,18 +63,19 @@ private:
 };
 
 /**
- * Single source of truth for both Modern and 8-bit themes (SPEC section 8).
+ * Single source of truth for both Modern (Pro-Q 3 inspired) and 8-bit retro themes (SPEC section 8).
  * Every panel, meter, curve, and control reads exclusively from DesignTokens.
  */
 struct DesignTokens
 {
     ThemeId id = ThemeId::Modern;
+    EightBitPalette palette = EightBitPalette::ArcadeCrt;
     const char* name = "Modern";
 
     // Surfaces & borders
     juce::Colour bgCanvas;
     juce::Colour bgPanel;
-    juce::Colour bgPanelTop;       // subtle top gradient / specular sheen
+    juce::Colour bgPanelTop;
     juce::Colour bgPanelElevated;
     juce::Colour bgMeterWell;
     juce::Colour border;
@@ -103,9 +112,11 @@ struct DesignTokens
     float meterSegmentHeight = 5.0f;
     float meterSegmentGap = 2.0f;
 
+    bool pillButtons = true;
     bool meterSegmented = false;
     bool steppedCurves = false;
     bool crtScanlines = false;
+    bool lcdDotMatrix = false;
     bool crtGlow = false;
     bool pixelFontStyle = false;
     bool drawPixelCornerBrackets = false;

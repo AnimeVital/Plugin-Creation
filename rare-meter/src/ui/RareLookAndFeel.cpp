@@ -127,18 +127,31 @@ void RareLookAndFeel::drawCrtOverlayIfEnabled (juce::Graphics& g,
                                                juce::Rectangle<int> bounds,
                                                const DesignTokens& t)
 {
-    if (! t.crtScanlines)
+    if (! t.crtScanlines && ! t.lcdDotMatrix)
         return;
 
-    // Crisp horizontal CRT phosphor scanlines
-    g.setColour (juce::Colours::black.withAlpha (0.16f));
-    for (int y = bounds.getY(); y < bounds.getBottom(); y += 3)
-        g.fillRect (bounds.getX(), y, bounds.getWidth(), 1);
+    if (t.lcdDotMatrix)
+    {
+        // Authentic Game Boy DMG-01 fine pixel dot-matrix grid overlay
+        g.setColour (juce::Colours::black.withAlpha (0.14f));
+        for (int y = bounds.getY(); y < bounds.getBottom(); y += 3)
+            g.fillRect (bounds.getX(), y, bounds.getWidth(), 1);
+        g.setColour (juce::Colours::black.withAlpha (0.09f));
+        for (int x = bounds.getX(); x < bounds.getRight(); x += 3)
+            g.fillRect (x, bounds.getY(), 1, bounds.getHeight());
+    }
+    else if (t.crtScanlines)
+    {
+        // Crisp horizontal CRT phosphor scanlines
+        g.setColour (juce::Colours::black.withAlpha (0.16f));
+        for (int y = bounds.getY(); y < bounds.getBottom(); y += 3)
+            g.fillRect (bounds.getX(), y, bounds.getWidth(), 1);
+    }
 
-    // Subtle CRT edge vignette
+    // Subtle CRT/LCD bezel edge vignette
     const auto bf = bounds.toFloat();
     juce::ColourGradient vig (juce::Colours::transparentBlack, bf.getCentreX(), bf.getCentreY(),
-                              juce::Colours::black.withAlpha (0.28f), bf.getX(), bf.getY(), true);
+                              juce::Colours::black.withAlpha (0.26f), bf.getX(), bf.getY(), true);
     g.setGradientFill (vig);
     g.fillRect (bf);
 }
@@ -160,21 +173,22 @@ void RareLookAndFeel::drawButtonBackground (juce::Graphics& g,
 
     if (tokens.cornerRadius > 0.5f)
     {
-        const float r = std::min (6.0f, tokens.cornerRadius);
+        // Sleek Pro-Q 3 translucent pill radius in Modern mode
+        const float r = tokens.pillButtons ? std::min (bounds.getHeight() * 0.45f, 11.0f) : std::min (6.0f, tokens.cornerRadius);
         if (toggled)
         {
-            juce::ColourGradient grad (baseColour.brighter (0.15f), bounds.getX(), bounds.getY(),
+            juce::ColourGradient grad (baseColour.brighter (0.14f), bounds.getX(), bounds.getY(),
                                        baseColour.darker (0.08f), bounds.getX(), bounds.getBottom(), false);
             g.setGradientFill (grad);
         }
         else
         {
-            juce::ColourGradient grad (baseColour.brighter (0.06f), bounds.getX(), bounds.getY(),
-                                       baseColour.darker (0.10f), bounds.getX(), bounds.getBottom(), false);
+            juce::ColourGradient grad (baseColour.withAlpha (0.88f), bounds.getX(), bounds.getY(),
+                                       baseColour.darker (0.12f).withAlpha (0.92f), bounds.getX(), bounds.getBottom(), false);
             g.setGradientFill (grad);
         }
         g.fillRoundedRectangle (bounds, r);
-        g.setColour (toggled ? baseColour.brighter (0.45f) : tokens.border);
+        g.setColour (toggled ? baseColour.brighter (0.40f) : tokens.border);
         g.drawRoundedRectangle (bounds, r, 1.0f);
     }
     else

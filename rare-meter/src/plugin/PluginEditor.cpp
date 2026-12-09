@@ -19,16 +19,25 @@ RareMeterAudioProcessorEditor::RareMeterAudioProcessorEditor (RareMeterAudioProc
     topBar.onLayoutPresetChanged = [this] (rare::ui::LayoutPreset preset)
     {
         processorRef.setLayoutPreset (preset);
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Click);
         applyLayoutPreset (preset);
     };
-    topBar.onThemeChanged = [this] (rare::ui::ThemeId theme, bool crt)
+    topBar.onThemeChanged = [this] (rare::ui::ThemeId theme, bool crt, rare::ui::EightBitPalette palette, bool sfx)
     {
+        const bool entering8Bit = (processorRef.getTheme() != rare::ui::ThemeId::EightBit) && (theme == rare::ui::ThemeId::EightBit);
         processorRef.setTheme (theme, crt);
-        applyTheme (theme, crt);
+        processorRef.setEightBitPalette (palette);
+        processorRef.setRetroSfxEnabled (sfx);
+        applyTheme (theme, crt, palette, sfx);
+        if (entering8Bit)
+            processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Theme8Bit);
+        else
+            processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Click);
     };
     topBar.onPlatformSelected = [this] (int platformIndex)
     {
         processorRef.setPlatformIndex (platformIndex);
+        processorRef.triggerRetroSfx (platformIndex >= 0 ? rare::dsp::RetroSfxId::SwitchOn : rare::dsp::RetroSfxId::SwitchOff);
     };
 
     // Wire Timeline offset drag
@@ -42,6 +51,7 @@ RareMeterAudioProcessorEditor::RareMeterAudioProcessorEditor (RareMeterAudioProc
     loudnessPanel.onResetClicked = [this]
     {
         processorRef.requestMeterReset();
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Reset);
         timeline.clearMixHistory();
         stereoPanel.clearHistory();
         processorRef.getSpectrumAnalyzer().resetPeakHold();
@@ -50,6 +60,7 @@ RareMeterAudioProcessorEditor::RareMeterAudioProcessorEditor (RareMeterAudioProc
     loudnessPanel.onAutoResetToggled = [this] (bool enabled)
     {
         processorRef.setAutoResetOnSongStart (enabled);
+        processorRef.triggerRetroSfx (enabled ? rare::dsp::RetroSfxId::SwitchOn : rare::dsp::RetroSfxId::SwitchOff);
     };
 
     // Wire Spectrum panel callbacks
@@ -57,49 +68,59 @@ RareMeterAudioProcessorEditor::RareMeterAudioProcessorEditor (RareMeterAudioProc
     spectrumPanel.onConfigChanged = [this] (const rare::dsp::SpectrumConfig& cfg)
     {
         processorRef.setSpectrumConfig (cfg);
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Click);
     };
     spectrumPanel.onResetPeakAvg = [this]
     {
         processorRef.getSpectrumAnalyzer().resetPeakHold();
         processorRef.getSpectrumAnalyzer().resetAverage();
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Reset);
     };
 
     // Wire Reference panel callbacks
     referencePanel.onSlotSelected = [this] (int slotIdx)
     {
         processorRef.getReferencePlayer().setActiveSlot (slotIdx);
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Click);
     };
     referencePanel.onFileDroppedOrChosen = [this] (const juce::File& file)
     {
         auto& ref = processorRef.getReferencePlayer();
         ref.loadFileAsync (ref.getActiveSlot(), file);
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::RefLoaded);
     };
     referencePanel.onClearSlot = [this]
     {
         auto& ref = processorRef.getReferencePlayer();
         ref.clearSlot (ref.getActiveSlot());
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Reset);
     };
     referencePanel.onAbToggled = [this] (bool listenRef)
     {
         processorRef.setListenReference (listenRef);
+        processorRef.triggerRetroSfx (listenRef ? rare::dsp::RetroSfxId::SwitchOn : rare::dsp::RetroSfxId::SwitchOff);
     };
     referencePanel.onLevelMatchToggled = [this] (bool enabled)
     {
         processorRef.setLevelMatchEnabled (enabled);
+        processorRef.triggerRetroSfx (enabled ? rare::dsp::RetroSfxId::SwitchOn : rare::dsp::RetroSfxId::SwitchOff);
     };
     referencePanel.onLevelMatchModeChanged = [this] (rare::dsp::LevelMatchMode mode)
     {
         processorRef.setLevelMatchMode (mode);
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Click);
     };
     referencePanel.onOffsetChanged = [this] (double newOffsetSec)
     {
         auto& ref = processorRef.getReferencePlayer();
         ref.setOffsetSeconds (ref.getActiveSlot(), newOffsetSec);
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Click);
     };
     referencePanel.onMarkMixDrop = [this]
     {
         auto& ref = processorRef.getReferencePlayer();
         ref.setMixDropMarker (ref.getActiveSlot(), processorRef.getLastDawTimeSec());
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Snapshot);
     };
     referencePanel.onMarkRefDrop = [this]
     {
@@ -107,16 +128,21 @@ RareMeterAudioProcessorEditor::RareMeterAudioProcessorEditor (RareMeterAudioProc
         const int slot = ref.getActiveSlot();
         const double refTime = std::max (0.0, processorRef.getLastDawTimeSec() + ref.getOffsetSeconds (slot));
         ref.setRefDropMarker (slot, refTime);
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::Snapshot);
     };
     referencePanel.onAlignDrops = [this]
     {
         auto& ref = processorRef.getReferencePlayer();
         ref.alignDrops (ref.getActiveSlot());
+        processorRef.triggerRetroSfx (rare::dsp::RetroSfxId::RefLoaded);
     };
 
     lastObservedResetEpoch = processorRef.getResetEpoch();
     loudnessPanel.setAutoResetEnabled (processorRef.getAutoResetOnSongStart());
-    applyTheme (processorRef.getTheme(), processorRef.getCrtGlowEnabled());
+    applyTheme (processorRef.getTheme(),
+                processorRef.getCrtGlowEnabled(),
+                processorRef.getEightBitPalette(),
+                processorRef.getRetroSfxEnabled());
     applyLayoutPreset (processorRef.getLayoutPreset());
 
     setResizable (true, true);
@@ -132,15 +158,18 @@ RareMeterAudioProcessorEditor::~RareMeterAudioProcessorEditor()
     setLookAndFeel (nullptr);
 }
 
-void RareMeterAudioProcessorEditor::applyTheme (rare::ui::ThemeId theme, bool crtEnabled)
+void RareMeterAudioProcessorEditor::applyTheme (rare::ui::ThemeId theme,
+                                                bool crtEnabled,
+                                                rare::ui::EightBitPalette palette,
+                                                bool sfxEnabled)
 {
     activeTokens = (theme == rare::ui::ThemeId::EightBit)
-        ? rare::ui::makeEightBitTheme (crtEnabled)
+        ? rare::ui::makeEightBitTheme (crtEnabled, palette)
         : rare::ui::makeModernTheme();
 
     lookAndFeel.setTokens (activeTokens);
     topBar.setTokens (activeTokens);
-    topBar.setThemeState (theme, crtEnabled);
+    topBar.setThemeState (theme, crtEnabled, palette, sfxEnabled);
     timeline.setTokens (activeTokens);
     loudnessPanel.setTokens (activeTokens);
     stereoPanel.setTokens (activeTokens);

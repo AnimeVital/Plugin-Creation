@@ -11,11 +11,11 @@ namespace rare::ui
 
 /**
  * Top Header & Platform Preview Bar (SPEC sections 4 & 8):
- * - Brand badge ("RARE METER")
+ * - Brand badge ("RARE METER") with custom 3-bar VU emblem
  * - Layout presets: Full, Loudness, Stereo, Spectrum, Reference
- * - Theme toggle: Modern / 8-Bit (+ CRT Glow toggle in 8-Bit mode)
+ * - Theme toggle: Modern (Pro-Q 3 style) / 8-Bit
+ * - In 8-Bit mode: Palette selector (Arcade / Game Boy / Famicom / Amber VFD), CRT toggle, Retro SFX toggle
  * - Streaming Platform Preview buttons: Off, Spotify (Normal/Loud/Quiet), Apple Music, YouTube, Tidal, Amazon, SoundCloud
- * - Prominent PREVIEW badge + plain-English gain summary ("Spotify will turn this down 3.2 dB")
  */
 class TopBarComponent : public juce::Component
 {
@@ -24,13 +24,13 @@ public:
 
     void setTokens (const DesignTokens& newTokens);
     void setLayoutPreset (LayoutPreset preset);
-    void setThemeState (ThemeId theme, bool crtEnabled);
+    void setThemeState (ThemeId theme, bool crtEnabled, EightBitPalette palette, bool sfxEnabled);
     void setPlatformState (int platformIndex,
                            const rare::dsp::PlatformModel& model,
                            const rare::dsp::PlatformEvaluation& eval);
 
     std::function<void (LayoutPreset)> onLayoutPresetChanged;
-    std::function<void (ThemeId, bool crtEnabled)> onThemeChanged;
+    std::function<void (ThemeId, bool crtEnabled, EightBitPalette palette, bool sfxEnabled)> onThemeChanged;
     std::function<void (int platformIndex)> onPlatformSelected;
 
     void paint (juce::Graphics& g) override;
@@ -40,16 +40,20 @@ private:
     DesignTokens tokens;
     LayoutPreset currentLayout = LayoutPreset::Full;
     ThemeId currentTheme = ThemeId::Modern;
+    EightBitPalette currentPalette = EightBitPalette::ArcadeCrt;
     bool crtGlow = true;
+    bool retroSfx = true;
 
     int selectedPlatformIdx = -1;
     int spotifySubMode = 0; // 0=Normal, 1=Loud, 2=Quiet
     rare::dsp::PlatformEvaluation currentEval {};
 
-    // Row 1 controls: Layout presets + Theme switch
+    // Row 1 controls: Layout presets + Theme / 8-Bit Retro controls
     std::array<juce::TextButton, 5> layoutBtns;
-    juce::TextButton themeBtn { "8-BIT" };
+    juce::TextButton themeBtn { "MODERN" };
+    juce::ComboBox paletteBox;
     juce::TextButton crtBtn { "CRT" };
+    juce::TextButton sfxBtn { "SFX" };
 
     // Row 2 controls: Platform preview buttons + Spotify mode selector
     juce::TextButton offBtn { "Off" };

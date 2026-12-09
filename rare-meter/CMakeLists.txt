@@ -110,6 +110,8 @@ target_sources(RareMeter
         src/dsp/PlatformModel.h
         src/dsp/ReferencePlayer.cpp
         src/dsp/ReferencePlayer.h
+        src/dsp/RetroSfxSynth.cpp
+        src/dsp/RetroSfxSynth.h
         src/dsp/ComparisonEngine.cpp
         src/dsp/ComparisonEngine.h
         src/ui/DesignTokens.h

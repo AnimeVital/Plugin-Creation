@@ -68,6 +68,8 @@ TEST_CASE ("Full RareMeterAudioProcessor state save and restore preserves all us
     src.prepareToPlay (48000.0, 256);
 
     src.setTheme (rare::ui::ThemeId::EightBit, false);
+    src.setEightBitPalette (rare::ui::EightBitPalette::GameBoy);
+    src.setRetroSfxEnabled (false);
     src.setLayoutPreset (rare::ui::LayoutPreset::Spectrum);
     src.setPlatformIndex (src.getPlatformModel().findIndexById ("spotify_loud"));
     src.setAutoResetOnSongStart (false);
@@ -96,7 +98,9 @@ TEST_CASE ("Full RareMeterAudioProcessor state save and restore preserves all us
     dst.setStateInformation (stateBlob.getData(), static_cast<int> (stateBlob.getSize()));
 
     REQUIRE (dst.getTheme() == rare::ui::ThemeId::EightBit);
+    REQUIRE (dst.getEightBitPalette() == rare::ui::EightBitPalette::GameBoy);
     REQUIRE_FALSE (dst.getCrtGlowEnabled());
+    REQUIRE_FALSE (dst.getRetroSfxEnabled());
     REQUIRE (dst.getLayoutPreset() == rare::ui::LayoutPreset::Spectrum);
     REQUIRE (dst.getPlatformIndex() == src.getPlatformIndex());
     REQUIRE_FALSE (dst.getAutoResetOnSongStart());
@@ -224,4 +228,41 @@ TEST_CASE ("Audio-thread CPU load stays well below 2% of one core at 48 kHz / 25
     INFO ("Measured DSP CPU at 48 kHz / 256 samples: " << cpuPercent << "% (" << elapsedMs << " ms for " << audioMs << " ms audio)");
     // SPEC section 9: under 2% of one core at 48 kHz / 256 samples with UI closed
     REQUIRE (cpuPercent < 2.0);
+}
+
+TEST_CASE ("RetroSfxSynth is bit-identical when idle and synthesizes crisp pulse blips when triggered", "[sfx]")
+{
+    rare::dsp::RetroSfxSynth synth;
+    synth.prepare (48000.0);
+
+    std::vector<float> bufL (256, 0.25f);
+    std::vector<float> bufR (256, -0.25f);
+    float* ptrs[2] = { bufL.data(), bufR.data() };
+
+    // Idle: must not modify audio at all
+    REQUIRE_FALSE (synth.processAdd (ptrs, 2, 256, true));
+    REQUIRE (bufL[0] == Approx (0.25f).margin (1e-7f));
+
+    // Trigger 8-bit theme power-up chime
+    synth.trigger (rare::dsp::RetroSfxId::Theme8Bit);
+    std::vector<float> zeroL (256, 0.0f);
+    std::vector<float> zeroR (256, 0.0f);
+    float* zPtrs[2] = { zeroL.data(), zeroR.data() };
+    REQUIRE (synth.processAdd (zPtrs, 2, 256, true));
+
+    float peak = 0.0f;
+    for (float v : zeroL)
+        peak = std::max (peak, std::abs (v));
+    REQUIRE (peak > 0.05f);
+    REQUIRE (peak < 0.20f);
+
+    // After ~300 ms, synth automatically finishes and returns to bit-identical idle
+    for (int b = 0; b < 60; ++b)
+    {
+        std::fill (zeroL.begin(), zeroL.end(), 0.0f);
+        std::fill (zeroR.begin(), zeroR.end(), 0.0f);
+        synth.processAdd (zPtrs, 2, 256, true);
+    }
+    REQUIRE_FALSE (synth.isActive());
+    REQUIRE_FALSE (synth.processAdd (zPtrs, 2, 256, true));
 }

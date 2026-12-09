@@ -27,11 +27,24 @@ TopBarComponent::TopBarComponent()
     themeBtn.onClick = [this]
     {
         currentTheme = (currentTheme == ThemeId::Modern) ? ThemeId::EightBit : ThemeId::Modern;
-        setThemeState (currentTheme, crtGlow);
+        setThemeState (currentTheme, crtGlow, currentPalette, retroSfx);
         if (onThemeChanged)
-            onThemeChanged (currentTheme, crtGlow);
+            onThemeChanged (currentTheme, crtGlow, currentPalette, retroSfx);
     };
     addAndMakeVisible (themeBtn);
+
+    paletteBox.addItem ("Arcade", 1);
+    paletteBox.addItem ("GameBoy", 2);
+    paletteBox.addItem ("Famicom", 3);
+    paletteBox.addItem ("AmberVFD", 4);
+    paletteBox.setSelectedId (1, juce::dontSendNotification);
+    paletteBox.onChange = [this]
+    {
+        currentPalette = static_cast<EightBitPalette> (std::clamp (paletteBox.getSelectedId() - 1, 0, 3));
+        if (onThemeChanged)
+            onThemeChanged (currentTheme, crtGlow, currentPalette, retroSfx);
+    };
+    addAndMakeVisible (paletteBox);
 
     crtBtn.setClickingTogglesState (true);
     crtBtn.setToggleState (true, juce::dontSendNotification);
@@ -39,9 +52,19 @@ TopBarComponent::TopBarComponent()
     {
         crtGlow = crtBtn.getToggleState();
         if (onThemeChanged)
-            onThemeChanged (currentTheme, crtGlow);
+            onThemeChanged (currentTheme, crtGlow, currentPalette, retroSfx);
     };
     addAndMakeVisible (crtBtn);
+
+    sfxBtn.setClickingTogglesState (true);
+    sfxBtn.setToggleState (true, juce::dontSendNotification);
+    sfxBtn.onClick = [this]
+    {
+        retroSfx = sfxBtn.getToggleState();
+        if (onThemeChanged)
+            onThemeChanged (currentTheme, crtGlow, currentPalette, retroSfx);
+    };
+    addAndMakeVisible (sfxBtn);
 
     auto wirePlatBtn = [this] (juce::TextButton& btn, std::function<int()> getIdx)
     {
@@ -85,7 +108,7 @@ TopBarComponent::TopBarComponent()
     wirePlatBtn (soundcloudBtn, [this] { return idxSoundcloud; });
 
     setLayoutPreset (LayoutPreset::Full);
-    setThemeState (ThemeId::Modern, true);
+    setThemeState (ThemeId::Modern, true, EightBitPalette::ArcadeCrt, true);
 }
 
 void TopBarComponent::setTokens (const DesignTokens& newTokens)
@@ -96,6 +119,7 @@ void TopBarComponent::setTokens (const DesignTokens& newTokens)
     offBtn.setColour (juce::TextButton::buttonOnColourId, tokens.meterSafe);
     themeBtn.setColour (juce::TextButton::buttonOnColourId, tokens.accentPrimary);
     crtBtn.setColour (juce::TextButton::buttonOnColourId, tokens.accentReference);
+    sfxBtn.setColour (juce::TextButton::buttonOnColourId, tokens.accentSecondary);
     repaint();
 }
 
@@ -106,14 +130,24 @@ void TopBarComponent::setLayoutPreset (LayoutPreset preset)
         layoutBtns[static_cast<size_t> (i)].setToggleState (i == static_cast<int> (preset), juce::dontSendNotification);
 }
 
-void TopBarComponent::setThemeState (ThemeId theme, bool crtEnabled)
+void TopBarComponent::setThemeState (ThemeId theme, bool crtEnabled, EightBitPalette palette, bool sfxEnabled)
 {
     currentTheme = theme;
     crtGlow = crtEnabled;
-    themeBtn.setButtonText (theme == ThemeId::Modern ? "MODERN" : "8-BIT");
-    themeBtn.setToggleState (theme == ThemeId::EightBit, juce::dontSendNotification);
-    crtBtn.setVisible (theme == ThemeId::EightBit);
+    currentPalette = palette;
+    retroSfx = sfxEnabled;
+
+    const bool is8Bit = (theme == ThemeId::EightBit);
+    themeBtn.setButtonText (is8Bit ? "8-BIT" : "MODERN");
+    themeBtn.setToggleState (is8Bit, juce::dontSendNotification);
+
+    paletteBox.setVisible (is8Bit);
+    paletteBox.setSelectedId (static_cast<int> (palette) + 1, juce::dontSendNotification);
+    crtBtn.setVisible (is8Bit);
     crtBtn.setToggleState (crtEnabled, juce::dontSendNotification);
+    crtBtn.setButtonText (palette == EightBitPalette::GameBoy ? "LCD" : "CRT");
+    sfxBtn.setVisible (is8Bit);
+    sfxBtn.setToggleState (sfxEnabled, juce::dontSendNotification);
     resized();
 }
 
@@ -152,19 +186,29 @@ void TopBarComponent::resized()
 {
     auto area = getLocalBounds().reduced (10, 6);
 
-    // Row 1: Brand (left) | Layout Presets (center) | Theme + CRT (right)
+    // Row 1: Brand (left) | Layout Presets (center) | Theme + [Palette, CRT, SFX] (right)
     auto row1 = area.removeFromTop (26);
-    row1.removeFromLeft (236); // brand mark + wordmark + badge
+    row1.removeFromLeft (236);
 
+    if (sfxBtn.isVisible())
+    {
+        sfxBtn.setBounds (row1.removeFromRight (44));
+        row1.removeFromRight (4);
+    }
     if (crtBtn.isVisible())
     {
         crtBtn.setBounds (row1.removeFromRight (44));
         row1.removeFromRight (4);
     }
-    themeBtn.setBounds (row1.removeFromRight (92));
-    row1.removeFromRight (12);
+    if (paletteBox.isVisible())
+    {
+        paletteBox.setBounds (row1.removeFromRight (94));
+        row1.removeFromRight (4);
+    }
+    themeBtn.setBounds (row1.removeFromRight (82));
+    row1.removeFromRight (10);
 
-    const int presetW = 74;
+    const int presetW = std::min (74, std::max (56, (row1.getWidth() - 16) / 5));
     const int totalPresetsW = 5 * presetW + 16;
     auto presetArea = row1.withSizeKeepingCentre (std::min (totalPresetsW, row1.getWidth()), 24);
     for (int i = 0; i < 5; ++i)
@@ -233,7 +277,7 @@ void TopBarComponent::paint (juce::Graphics& g)
     g.setFont (tokens.makeBrandFont (17.5f));
     g.drawText ("RARE METER", brandArea, juce::Justification::centredLeft);
 
-    // Subtle "8 BIT ENG." badge pill
+    // Subtle "8 BIT ENG" badge pill
     auto tagBox = row1.removeFromLeft (64).reduced (0, 5).toFloat();
     g.setColour (tokens.accentPrimary.withAlpha (0.14f));
     if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (tagBox, 4.0f);
@@ -249,7 +293,7 @@ void TopBarComponent::paint (juce::Graphics& g)
 
     area.removeFromTop (6);
     auto row2 = area.removeFromTop (24);
-    row2.removeFromLeft (578); // after platform controls
+    row2.removeFromLeft (578);
 
     if (row2.getWidth() > 40)
     {
@@ -269,7 +313,6 @@ void TopBarComponent::paint (juce::Graphics& g)
             g.drawText ("PREVIEW", badge.toNearestInt(), juce::Justification::centred);
             row2.removeFromLeft (6);
 
-            // Crisp gain delta chip (e.g. "-3.2 dB")
             auto gainChip = row2.removeFromLeft (60).reduced (0, 2).toFloat();
             g.setColour (tokens.accentPreview.withAlpha (0.16f));
             if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (gainChip, 4.0f);
@@ -277,8 +320,9 @@ void TopBarComponent::paint (juce::Graphics& g)
             g.setColour (tokens.accentPreview);
             g.drawRect (gainChip, 1.0f);
             g.setFont (tokens.makeNumericFont (tokens.captionSize, true));
-            const juce::String gainStr = (currentEval.appliedGainDb > 0.05 ? "+" : "")
-                                       + juce::String (currentEval.appliedGainDb, 1) + " dB";
+            const double displayGain = (std::abs (currentEval.appliedGainDb) < 0.05) ? 0.0 : currentEval.appliedGainDb;
+            const juce::String gainStr = (displayGain > 0.05 ? "+" : "")
+                                       + juce::String (displayGain, 1) + " dB";
             g.drawText (gainStr, gainChip.toNearestInt(), juce::Justification::centred);
             row2.removeFromLeft (8);
         }

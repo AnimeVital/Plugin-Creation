@@ -30,7 +30,7 @@ public:
 
 private:
     void timerCallback() override;
-    void applyTheme (rare::ui::ThemeId theme, bool crtEnabled);
+    void applyTheme (rare::ui::ThemeId theme, bool crtEnabled, rare::ui::EightBitPalette palette, bool sfxEnabled);
     void applyLayoutPreset (rare::ui::LayoutPreset preset);
 
     RareMeterAudioProcessor& processorRef;
