@@ -318,7 +318,7 @@ void RareMeterAudioProcessorEditor::resized()
     constexpr int gap = 6;
 
     // Top Header + Platform Preview Bar
-    topBar.setBounds (area.removeFromTop (66));
+    topBar.setBounds (area.removeFromTop (68));
     area.removeFromTop (gap);
 
     // Top Timeline Overview (taller in Reference preset)

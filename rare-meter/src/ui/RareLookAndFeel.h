@@ -30,6 +30,9 @@ public:
                        int buttonX, int buttonY, int buttonW, int buttonH,
                        juce::ComboBox& box) override;
 
+    void positionComboBoxText (juce::ComboBox& box, juce::Label& label) override;
+    juce::Font getComboBoxFont (juce::ComboBox& box) override;
+
     void drawLinearSlider (juce::Graphics& g,
                            int x, int y, int width, int height,
                            float sliderPos, float minSliderPos, float maxSliderPos,
@@ -39,7 +42,12 @@ public:
     static void drawPanelFrame (juce::Graphics& g,
                                 juce::Rectangle<float> bounds,
                                 const DesignTokens& tokens,
-                                bool highlighted = false);
+                                bool highlighted = false,
+                                juce::Colour customAccent = {});
+
+    static void drawInstrumentWell (juce::Graphics& g,
+                                    juce::Rectangle<float> bounds,
+                                    const DesignTokens& tokens);
 
     static void drawCrtOverlayIfEnabled (juce::Graphics& g,
                                          juce::Rectangle<int> bounds,

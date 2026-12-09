@@ -74,9 +74,9 @@ void LoudnessPanel::updateSnapshot (const rare::dsp::LoudnessSnapshot& snap,
 void LoudnessPanel::resized()
 {
     auto top = getLocalBounds().reduced (10, 6).removeFromTop (22);
-    resetBtn.setBounds (top.removeFromRight (58));
+    resetBtn.setBounds (top.removeFromRight (56));
     top.removeFromRight (4);
-    autoResetBtn.setBounds (top.removeFromRight (84));
+    autoResetBtn.setBounds (top.removeFromRight (88));
 }
 
 void LoudnessPanel::drawVerticalMeter (juce::Graphics& g,
@@ -92,10 +92,7 @@ void LoudnessPanel::drawVerticalMeter (juce::Graphics& g,
     g.setFont (tokens.makeFont (tokens.captionSize, true));
     g.drawText (label, labelArea.toNearestInt(), juce::Justification::centred);
 
-    g.setColour (tokens.bgMeterWell);
-    g.fillRect (bounds);
-    g.setColour (tokens.border);
-    g.drawRect (bounds, 1.0f);
+    RareLookAndFeel::drawInstrumentWell (g, bounds, tokens);
 
     const float norm = static_cast<float> (std::clamp ((valueDb - minDb) / (maxDb - minDb), 0.0, 1.0));
     const auto inner = bounds.reduced (2.0f);
@@ -127,26 +124,55 @@ void LoudnessPanel::drawVerticalMeter (juce::Graphics& g,
             const float y = inner.getBottom() - static_cast<float> (s + 1) * pitch;
             auto segRect = juce::Rectangle<float> (inner.getX(), y, inner.getWidth(), tokens.meterSegmentHeight);
             if (s < litSegs)
-                g.setColour (colourForDb (segDb));
+            {
+                const auto c = colourForDb (segDb);
+                g.setColour (c);
+                g.fillRect (segRect);
+                // Bright pixel highlight on top row of each lit LED brick
+                g.setColour (juce::Colours::white.withAlpha (0.28f));
+                g.fillRect (segRect.withHeight (1.0f));
+            }
             else
-                g.setColour (tokens.gridLine.withAlpha (0.4f));
-            g.fillRect (segRect);
+            {
+                g.setColour (tokens.gridLine.withAlpha (0.38f));
+                g.fillRect (segRect);
+            }
         }
     }
     else
     {
+        // Subtle recessed tick marks inside the Modern well
+        g.setColour (tokens.gridLine.withAlpha (0.45f));
+        for (double tick : { -6.0, -14.0, -23.0, -36.0 })
+        {
+            const float tn = static_cast<float> (std::clamp ((tick - minDb) / (maxDb - minDb), 0.0, 1.0));
+            const float ty = inner.getBottom() - tn * inner.getHeight();
+            g.drawHorizontalLine (static_cast<int> (ty), inner.getX(), inner.getRight());
+        }
+
         const float fillH = inner.getHeight() * norm;
         if (fillH > 0.5f)
         {
             auto fillRect = inner.withTop (inner.getBottom() - fillH);
             juce::ColourGradient grad (tokens.meterSafe, inner.getX(), inner.getBottom(),
                                        tokens.meterClip, inner.getX(), inner.getY(), false);
-            grad.addColour (0.55, tokens.meterTarget);
-            grad.addColour (0.82, tokens.meterHot);
+            grad.addColour (0.52, tokens.meterTarget);
+            grad.addColour (0.80, tokens.meterHot);
             g.setGradientFill (grad);
             g.fillRect (fillRect);
+
+            // Luminous top peak cap
+            g.setColour (juce::Colours::white.withAlpha (0.85f));
+            g.fillRect (fillRect.withHeight (2.0f));
         }
     }
+
+    // Glowing Target Marker Notch (e.g. -14 LUFS or ceiling)
+    const double markerDb = isTruePeak ? (hasTarget ? ceilingDb : -1.0) : (hasTarget ? targetLufs : -14.0);
+    const float mNorm = static_cast<float> (std::clamp ((markerDb - minDb) / (maxDb - minDb), 0.0, 1.0));
+    const float my = inner.getBottom() - mNorm * inner.getHeight();
+    g.setColour (tokens.accentPreview);
+    g.fillRect (bounds.getX() - 1.0f, my - 1.0f, bounds.getWidth() + 2.0f, 2.0f);
 }
 
 void LoudnessPanel::paint (juce::Graphics& g)
@@ -157,84 +183,162 @@ void LoudnessPanel::paint (juce::Graphics& g)
     auto header = area.removeFromTop (22);
     g.setColour (tokens.textSecondary);
     g.setFont (tokens.makeFont (tokens.sectionTitleSize, true));
-    g.drawText ("LOUDNESS (ITU-R BS.1770-4 / EBU R128)", header.withTrimmedRight (150), juce::Justification::centredLeft);
+    g.drawText ("LOUDNESS  |  ITU-R BS.1770-4 / EBU R128", header.withTrimmedRight (156), juce::Justification::centredLeft);
 
     area.removeFromTop (6);
 
-    // Right column: Vertical meters (M, S, TP L, TP R)
-    auto metersArea = area.removeFromRight (116);
-    area.removeFromRight (8);
+    // Right column: Calibrated Vertical Meter Bank (M | S | dB SCALE | L | R)
+    auto metersArea = area.removeFromRight (146);
+    area.removeFromRight (10);
 
-    const float mw = (static_cast<float> (metersArea.getWidth()) - 12.0f) / 4.0f;
     auto mf = metersArea.toFloat();
-    drawVerticalMeter (g, mf.removeFromLeft (mw), snapshot.momentaryLufs, -54.0, 0.0, "M", false);
-    mf.removeFromLeft (4.0f);
-    drawVerticalMeter (g, mf.removeFromLeft (mw), snapshot.shortTermLufs, -54.0, 0.0, "S", false);
-    mf.removeFromLeft (4.0f);
-    drawVerticalMeter (g, mf.removeFromLeft (mw), snapshot.currentTruePeakLeftDbTP, -48.0, 3.0, "L", true);
-    mf.removeFromLeft (4.0f);
-    drawVerticalMeter (g, mf.removeFromLeft (mw), snapshot.currentTruePeakRightDbTP, -48.0, 3.0, "R", true);
+    const float rulerW = 28.0f;
+    const float barW = (mf.getWidth() - rulerW - 12.0f) / 4.0f;
 
-    // Top-left hero cards: GIANT Integrated LUFS & True Peak Max (readable from 2m away!)
-    auto heroRow = area.removeFromTop (76);
+    drawVerticalMeter (g, mf.removeFromLeft (barW), snapshot.momentaryLufs, -54.0, 0.0, "M", false);
+    mf.removeFromLeft (4.0f);
+    drawVerticalMeter (g, mf.removeFromLeft (barW), snapshot.shortTermLufs, -54.0, 0.0, "S", false);
+    mf.removeFromLeft (2.0f);
+
+    // Printed Calibrated dB / LUFS Scale Ruler between Loudness and True Peak pairs!
+    auto ruler = mf.removeFromLeft (rulerW).withTrimmedBottom (16.0f);
+    g.setFont (tokens.makeNumericFont (8.5f, false));
+    for (double db : { 0.0, -6.0, -14.0, -23.0, -36.0, -48.0 })
+    {
+        const float norm = static_cast<float> (std::clamp ((db + 54.0) / 54.0, 0.0, 1.0));
+        const float y = ruler.getBottom() - norm * ruler.getHeight();
+        g.setColour (std::abs (db - (-14.0)) < 0.5 ? tokens.accentPreview : tokens.textMuted);
+        g.drawText (juce::String (static_cast<int> (db)),
+                    static_cast<int> (ruler.getX()), static_cast<int> (y) - 6,
+                    static_cast<int> (ruler.getWidth()), 12, juce::Justification::centred);
+    }
+
+    mf.removeFromLeft (2.0f);
+    drawVerticalMeter (g, mf.removeFromLeft (barW), snapshot.currentTruePeakLeftDbTP, -48.0, 3.0, "TP L", true);
+    mf.removeFromLeft (4.0f);
+    drawVerticalMeter (g, mf.removeFromLeft (barW), snapshot.currentTruePeakRightDbTP, -48.0, 3.0, "TP R", true);
+
+    // Top-left hero cards: GIANT 2m-readable Integrated LUFS & True Peak Max with ambient glow + status pill!
+    auto heroRow = area.removeFromTop (84);
     const int heroW = (heroRow.getWidth() - 8) / 2;
     auto intBox = heroRow.removeFromLeft (heroW).toFloat();
     heroRow.removeFromLeft (8);
     auto tpBox = heroRow.toFloat();
 
-    auto drawHeroCard = [&] (juce::Rectangle<float> box, const juce::String& title, const juce::String& value,
-                             const juce::String& unit, juce::Colour accent, bool alert)
+    auto drawHeroCard = [&] (juce::Rectangle<float> box,
+                             const juce::String& title,
+                             const juce::String& value,
+                             const juce::String& unit,
+                             const juce::String& statusBadge,
+                             juce::Colour accent,
+                             bool alert)
     {
-        g.setColour (alert ? tokens.meterClip.withAlpha (0.22f) : tokens.bgPanelElevated);
-        if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (box, 6.0f);
+        const auto glowCol = alert ? tokens.meterClip : accent;
+
+        // Deep surface + radial ambient glow from top-right corner
+        g.setColour (alert ? tokens.meterClip.withAlpha (0.20f) : tokens.bgMeterWell);
+        if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (box, 8.0f);
         else g.fillRect (box);
 
-        g.setColour (alert ? tokens.meterClip : accent.withAlpha (0.65f));
-        if (tokens.cornerRadius > 0.5f) g.drawRoundedRectangle (box, 6.0f, tokens.borderThickness);
-        else g.drawRect (box, tokens.borderThickness);
+        juce::ColourGradient ambient (glowCol.withAlpha (alert ? 0.28f : 0.14f), box.getRight(), box.getY(),
+                                      juce::Colours::transparentBlack, box.getX(), box.getBottom(), true);
+        g.setGradientFill (ambient);
+        if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (box, 8.0f);
+        else g.fillRect (box);
 
-        auto inner = box.toNearestInt().reduced (8, 4);
+        // Luminous top accent bar
+        g.setColour (glowCol);
+        g.fillRect (box.getX() + (tokens.cornerRadius > 0.5f ? 6.0f : 0.0f),
+                    box.getY(),
+                    box.getWidth() - (tokens.cornerRadius > 0.5f ? 12.0f : 0.0f),
+                    2.5f);
+
+        g.setColour (glowCol.withAlpha (alert ? 0.95f : 0.55f));
+        if (tokens.cornerRadius > 0.5f) g.drawRoundedRectangle (box.reduced (0.5f), 8.0f, 1.0f);
+        else g.drawRect (box, 1.5f);
+
+        auto inner = box.toNearestInt().reduced (10, 6);
+        auto topLine = inner.removeFromTop (15);
+
         g.setColour (tokens.textSecondary);
         g.setFont (tokens.makeFont (tokens.captionSize, true));
-        g.drawText (title, inner.removeFromTop (14), juce::Justification::centredLeft);
+        g.drawText (title, topLine.withTrimmedRight (76), juce::Justification::centredLeft);
 
-        g.setColour (alert ? tokens.meterClip : tokens.textPrimary);
+        // Status pill top-right
+        auto pill = topLine.removeFromRight (74).toFloat();
+        g.setColour (glowCol.withAlpha (0.18f));
+        if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (pill, 3.0f);
+        else g.fillRect (pill);
+        g.setColour (glowCol);
+        g.setFont (tokens.makeFont (8.5f, true));
+        g.drawText (statusBadge, pill.toNearestInt(), juce::Justification::centred);
+
+        // Giant glowing hero value
+        auto valRect = inner.withTrimmedRight (42);
+        if (tokens.crtGlow)
+        {
+            g.setColour (glowCol.withAlpha (0.26f));
+            g.setFont (tokens.makeNumericFont (tokens.heroReadoutSize, true));
+            g.drawFittedText (value, valRect.translated (0, 1), juce::Justification::centredLeft, 1);
+        }
+        g.setColour (alert ? tokens.meterClip.brighter (0.25f) : tokens.textPrimary);
         g.setFont (tokens.makeNumericFont (tokens.heroReadoutSize, true));
-        g.drawFittedText (value, inner.withTrimmedRight (36), juce::Justification::centredLeft, 1);
+        g.drawFittedText (value, valRect, juce::Justification::centredLeft, 1);
 
-        g.setColour (accent);
-        g.setFont (tokens.makeFont (tokens.captionSize, true));
-        g.drawText (unit, inner.removeFromRight (36), juce::Justification::bottomRight);
+        g.setColour (glowCol);
+        g.setFont (tokens.makeFont (tokens.bodySize, true));
+        g.drawText (unit, inner.removeFromRight (42), juce::Justification::bottomRight);
     };
 
-    drawHeroCard (intBox, "INTEGRATED", fmtLufs (snapshot.integratedLufs, snapshot.hasIntegrated), "LUFS",
-                  tokens.accentPrimary, false);
+    juce::String intStatus = "IDLE";
+    if (snapshot.hasIntegrated)
+    {
+        const double refTarget = hasTarget ? targetLufs : -14.0;
+        const double diff = snapshot.integratedLufs - refTarget;
+        if (std::abs (diff) <= 0.8) intStatus = "ON TARGET";
+        else if (diff > 0.8) intStatus = "+" + juce::String (diff, 1) + " LU";
+        else intStatus = juce::String (diff, 1) + " LU";
+    }
 
-    const bool tpAlert = snapshot.truePeakMaxDbTP > (hasTarget ? ceilingDb : -0.1);
+    drawHeroCard (intBox, "INTEGRATED", fmtLufs (snapshot.integratedLufs, snapshot.hasIntegrated), "LUFS",
+                  intStatus, tokens.accentPrimary, false);
+
+    const double tpLimit = hasTarget ? ceilingDb : -1.0;
+    const bool tpAlert = snapshot.truePeakMaxDbTP > tpLimit;
+    const juce::String tpStatus = (snapshot.truePeakMaxDbTP <= -100.0)
+        ? "IDLE"
+        : (snapshot.truePeakMaxDbTP > 0.0 ? "CLIPPING!" : (tpAlert ? "OVER CEIL" : "HEADROOM OK"));
+
     drawHeroCard (tpBox, "TRUE PEAK MAX", fmtLufs (snapshot.truePeakMaxDbTP), "dBTP",
-                  tpAlert ? tokens.meterClip : tokens.meterSafe, tpAlert);
+                  tpStatus, tpAlert ? tokens.meterClip : tokens.meterSafe, tpAlert);
 
     area.removeFromTop (6);
 
-    // Secondary metrics grid (2 rows x 3 cols): Momentary, Short-Term, LRA / PLR, PSR, Sample Peak
+    // Secondary metrics grid (2 rows x 3 cols) with colored left accent strips
     auto gridArea = area.removeFromTop (84);
     const int colW = (gridArea.getWidth() - 12) / 3;
     const int rowH = (gridArea.getHeight() - 6) / 2;
 
-    auto drawSmallMetric = [&] (juce::Rectangle<int> box, const juce::String& label, const juce::String& val, juce::Colour valCol)
+    auto drawSmallMetric = [&] (juce::Rectangle<int> box, const juce::String& label, const juce::String& val, juce::Colour accent)
     {
-        g.setColour (tokens.bgPanelElevated.withAlpha (0.75f));
-        if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (box.toFloat(), 5.0f);
-        else g.fillRect (box);
-        g.setColour (tokens.border.withAlpha (0.7f));
-        g.drawRect (box, 1);
+        auto bf = box.toFloat();
+        g.setColour (tokens.bgPanelElevated.withAlpha (0.85f));
+        if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (bf, 5.0f);
+        else g.fillRect (bf);
+        g.setColour (tokens.border.withAlpha (0.75f));
+        if (tokens.cornerRadius > 0.5f) g.drawRoundedRectangle (bf, 5.0f, 1.0f);
+        else g.drawRect (bf, 1.0f);
 
-        auto in = box.reduced (6, 3);
+        // Left colored accent indicator bar
+        g.setColour (accent);
+        g.fillRect (bf.getX(), bf.getY() + 4.0f, 3.0f, bf.getHeight() - 8.0f);
+
+        auto in = box.reduced (8, 3);
         g.setColour (tokens.textMuted);
-        g.setFont (tokens.makeFont (tokens.captionSize, true));
+        g.setFont (tokens.makeFont (tokens.captionSize - 0.5f, true));
         g.drawText (label, in.removeFromTop (13), juce::Justification::centredLeft);
 
-        g.setColour (valCol);
+        g.setColour (tokens.textPrimary);
         g.setFont (tokens.makeNumericFont (tokens.metricValueSize, true));
         g.drawFittedText (val, in, juce::Justification::centredLeft, 1);
     };
@@ -247,26 +351,22 @@ void LoudnessPanel::paint (juce::Graphics& g)
     r1.removeFromLeft (6);
     drawSmallMetric (r1.removeFromLeft (colW), "SHORT-TERM", fmtLufs (snapshot.shortTermLufs) + " LUFS", tokens.accentSecondary);
     r1.removeFromLeft (6);
-    drawSmallMetric (r1, "LRA", juce::String (snapshot.loudnessRangeLu, 1) + " LU", tokens.textPrimary);
+    drawSmallMetric (r1, "LOUDNESS RANGE", juce::String (snapshot.loudnessRangeLu, 1) + " LU", tokens.meterTarget);
 
-    drawSmallMetric (r2.removeFromLeft (colW), "PLR (DYN)", juce::String (snapshot.plrDb, 1) + " dB", tokens.meterTarget);
+    drawSmallMetric (r2.removeFromLeft (colW), "PLR (DYNAMICS)", juce::String (snapshot.plrDb, 1) + " dB", tokens.meterSafe);
     r2.removeFromLeft (6);
-    drawSmallMetric (r2.removeFromLeft (colW), "PSR (LIVE)", juce::String (snapshot.psrDb, 1) + " dB", tokens.meterSafe);
+    drawSmallMetric (r2.removeFromLeft (colW), "PSR (LIVE)", juce::String (snapshot.psrDb, 1) + " dB", tokens.accentPreview);
     r2.removeFromLeft (6);
-    drawSmallMetric (r2, "SAMPLE PK", fmtLufs (snapshot.samplePeakMaxDbFS) + " dBFS", tokens.textSecondary);
+    drawSmallMetric (r2, "SAMPLE PEAK", fmtLufs (snapshot.samplePeakMaxDbFS) + " dBFS", tokens.textSecondary);
 
     area.removeFromTop (8);
 
-    // Bottom: Loudness-over-time graph (Momentary, Short-Term, Integrated, Target)
-    if (area.getHeight() < 40)
+    // Bottom: Luminous Loudness-over-time Graph
+    if (area.getHeight() < 36)
         return;
 
     auto graphRect = area.toFloat();
-    g.setColour (tokens.bgMeterWell);
-    if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (graphRect, 5.0f);
-    else g.fillRect (graphRect);
-    g.setColour (tokens.border);
-    g.drawRect (graphRect, 1.0f);
+    RareLookAndFeel::drawInstrumentWell (g, graphRect, tokens);
 
     auto lufsToY = [&] (double lufs) -> float
     {
@@ -274,24 +374,14 @@ void LoudnessPanel::paint (juce::Graphics& g)
         return graphRect.getBottom() - static_cast<float> (norm) * graphRect.getHeight();
     };
 
-    // Gridlines at -6, -14, -23, -36 LUFS
-    g.setFont (tokens.makeNumericFont (9.5f, false));
+    g.setFont (tokens.makeNumericFont (9.0f, false));
     for (double db : { -6.0, -14.0, -23.0, -36.0 })
     {
         const float y = lufsToY (db);
         g.setColour (tokens.gridLine);
-        g.drawHorizontalLine (static_cast<int> (y), graphRect.getX(), graphRect.getRight());
+        g.drawHorizontalLine (static_cast<int> (y), graphRect.getX() + 1.0f, graphRect.getRight() - 1.0f);
         g.setColour (tokens.textMuted);
-        g.drawText (juce::String (static_cast<int> (db)), static_cast<int> (graphRect.getX()) + 4, static_cast<int> (y) - 11, 28, 12, juce::Justification::centredLeft);
-    }
-
-    // Platform target line when active
-    if (hasTarget)
-    {
-        const float ty = lufsToY (targetLufs);
-        g.setColour (tokens.accentPreview.withAlpha (0.85f));
-        const float dashes[] = { 4.0f, 3.0f };
-        g.drawDashedLine (juce::Line<float> (graphRect.getX(), ty, graphRect.getRight(), ty), dashes, 2, 1.4f);
+        g.drawText (juce::String (static_cast<int> (db)), static_cast<int> (graphRect.getX()) + 4, static_cast<int> (y) - 10, 26, 11, juce::Justification::centredLeft);
     }
 
     if (history.size() >= 2)
@@ -299,8 +389,9 @@ void LoudnessPanel::paint (juce::Graphics& g)
         const size_t count = std::min<size_t> (history.size(), static_cast<size_t> (visiblePoints));
         const size_t startIdx = history.size() - count;
 
-        juce::Path momPath, stPath;
+        juce::Path momPath, stPath, stFill;
         bool momStarted = false, stStarted = false;
+        float firstStX = graphRect.getX(), lastStX = graphRect.getX();
 
         for (size_t i = 0; i < count; ++i)
         {
@@ -316,22 +407,61 @@ void LoudnessPanel::paint (juce::Graphics& g)
             if (pt.shortTerm > -65.0)
             {
                 const float y = lufsToY (pt.shortTerm);
-                if (! stStarted) { stPath.startNewSubPath (x, y); stStarted = true; }
-                else stPath.lineTo (x, y);
+                if (! stStarted)
+                {
+                    stPath.startNewSubPath (x, y);
+                    stFill.startNewSubPath (x, graphRect.getBottom());
+                    stFill.lineTo (x, y);
+                    firstStX = x;
+                    stStarted = true;
+                }
+                else
+                {
+                    stPath.lineTo (x, y);
+                    stFill.lineTo (x, y);
+                }
+                lastStX = x;
             }
         }
 
-        g.setColour (tokens.accentPrimary.withAlpha (0.45f));
+        if (stStarted)
+        {
+            stFill.lineTo (lastStX, graphRect.getBottom());
+            stFill.lineTo (firstStX, graphRect.getBottom());
+            stFill.closeSubPath();
+
+            juce::ColourGradient fillGrad (tokens.accentSecondary.withAlpha (0.28f), graphRect.getX(), graphRect.getY(),
+                                           tokens.accentSecondary.withAlpha (0.02f), graphRect.getX(), graphRect.getBottom(), false);
+            g.setGradientFill (fillGrad);
+            g.fillPath (stFill);
+        }
+
+        g.setColour (tokens.accentPrimary.withAlpha (0.50f));
         g.strokePath (momPath, juce::PathStrokeType (1.2f));
         g.setColour (tokens.accentSecondary);
         g.strokePath (stPath, juce::PathStrokeType (2.0f));
     }
 
+    if (hasTarget)
+    {
+        const float ty = lufsToY (targetLufs);
+        g.setColour (tokens.accentPreview.withAlpha (0.9f));
+        const float dashes[] = { 4.0f, 3.0f };
+        g.drawDashedLine (juce::Line<float> (graphRect.getX(), ty, graphRect.getRight(), ty), dashes, 2, 1.4f);
+
+        auto tPill = juce::Rectangle<float> (graphRect.getRight() - 58.0f, std::max (graphRect.getY() + 2.0f, ty - 15.0f), 54.0f, 13.0f);
+        g.setColour (tokens.accentPreview);
+        g.fillRect (tPill);
+        g.setColour (tokens.bgCanvas);
+        g.setFont (tokens.makeNumericFont (8.5f, true));
+        g.drawText ("TGT " + juce::String (targetLufs, 0), tPill.toNearestInt(), juce::Justification::centred);
+    }
+
     if (snapshot.hasIntegrated && snapshot.integratedLufs > -65.0)
     {
         const float iy = lufsToY (snapshot.integratedLufs);
-        g.setColour (tokens.meterTarget);
-        g.drawHorizontalLine (static_cast<int> (iy), graphRect.getX(), graphRect.getRight());
+        g.setColour (tokens.meterTarget.withAlpha (0.85f));
+        g.drawHorizontalLine (static_cast<int> (iy), graphRect.getX() + 1.0f, graphRect.getRight() - 1.0f);
     }
 }
 

@@ -10,7 +10,7 @@ namespace rare::ui
 TimelineComponent::TimelineComponent()
 {
     tokens = makeModernTheme();
-    mixBuckets.resize (static_cast<size_t> (300.0 * kBucketsPerSec)); // pre-allocate 5 min, grows up to 30 min
+    mixBuckets.resize (static_cast<size_t> (300.0 * kBucketsPerSec));
 
     overlayToggle.setClickingTogglesState (true);
     overlayToggle.setToggleState (true, juce::dontSendNotification);
@@ -102,18 +102,18 @@ void TimelineComponent::clearMixHistory()
 
 juce::Rectangle<float> TimelineComponent::getMixLaneBounds() const
 {
-    auto r = getLocalBounds().toFloat().reduced (8.0f, 6.0f);
-    r.removeFromTop (20.0f); // header bar
-    const float laneH = (r.getHeight() - 6.0f) * 0.5f;
+    auto r = getLocalBounds().toFloat().reduced (10.0f, 6.0f);
+    r.removeFromTop (34.0f); // header (20) + clean time ruler strip (14)
+    const float laneH = (r.getHeight() - 5.0f) * 0.5f;
     return r.withHeight (laneH);
 }
 
 juce::Rectangle<float> TimelineComponent::getRefLaneBounds() const
 {
-    auto r = getLocalBounds().toFloat().reduced (8.0f, 6.0f);
-    r.removeFromTop (20.0f);
-    const float laneH = (r.getHeight() - 6.0f) * 0.5f;
-    return r.withTop (r.getY() + laneH + 6.0f).withHeight (laneH);
+    auto r = getLocalBounds().toFloat().reduced (10.0f, 6.0f);
+    r.removeFromTop (34.0f);
+    const float laneH = (r.getHeight() - 5.0f) * 0.5f;
+    return r.withTop (r.getY() + laneH + 5.0f).withHeight (laneH);
 }
 
 double TimelineComponent::getVisibleDurationSec() const noexcept
@@ -128,27 +128,28 @@ double TimelineComponent::getViewStartSec() const noexcept
 
 void TimelineComponent::resized()
 {
-    auto header = getLocalBounds().reduced (8, 4).removeFromTop (18);
+    auto header = getLocalBounds().reduced (10, 4).removeFromTop (19);
     zoomOutBtn.setBounds (header.removeFromRight (22));
     header.removeFromRight (3);
     zoomInBtn.setBounds (header.removeFromRight (22));
     header.removeFromRight (6);
-    overlayToggle.setBounds (header.removeFromRight (92));
+    overlayToggle.setBounds (header.removeFromRight (96));
 }
 
 void TimelineComponent::paint (juce::Graphics& g)
 {
     RareLookAndFeel::drawPanelFrame (g, getLocalBounds().toFloat(), tokens);
 
-    auto header = getLocalBounds().reduced (10, 4).removeFromTop (18);
+    auto header = getLocalBounds().reduced (10, 4).removeFromTop (19);
     g.setColour (tokens.textSecondary);
     g.setFont (tokens.makeFont (tokens.sectionTitleSize, true));
     const int mins = static_cast<int> (playheadSec) / 60;
     const double secs = playheadSec - static_cast<double> (mins * 60);
-    juce::String title = "TIMELINE  |  PLAYHEAD " + juce::String (mins) + ":" + juce::String (secs, 1).paddedLeft ('0', 4);
+
+    juce::String title = "TIMELINE  |  " + juce::String (mins) + ":" + juce::String (secs, 1).paddedLeft ('0', 4);
     if (refData != nullptr)
-        title += "  |  REF OFFSET " + juce::String (refOffsetSec >= 0.0 ? "+" : "") + juce::String (refOffsetSec, 2) + "s (drag ref lane to nudge)";
-    g.drawText (title, header.withTrimmedRight (150), juce::Justification::centredLeft);
+        title += "  |  REF OFFSET " + juce::String (refOffsetSec >= 0.0 ? "+" : "") + juce::String (refOffsetSec, 2) + "s";
+    g.drawText (title, header.withTrimmedRight (156), juce::Justification::centredLeft);
 
     const auto mixRect = getMixLaneBounds();
     const auto refRect = getRefLaneBounds();
@@ -160,48 +161,59 @@ void TimelineComponent::paint (juce::Graphics& g)
         return lane.getX() + static_cast<float> ((t - viewStart) / viewDur) * lane.getWidth();
     };
 
-    auto drawLaneBg = [&] (const juce::Rectangle<float>& lane, const juce::String& label, juce::Colour accent)
+    // Dedicated crisp Time Ruler strip above the lanes (zero overlap with waveforms!)
+    auto rulerRect = juce::Rectangle<float> (mixRect.getX(), mixRect.getY() - 14.0f, mixRect.getWidth(), 13.0f);
+    const double tickStep = (viewDur <= 45.0) ? 5.0 : ((viewDur <= 180.0) ? 15.0 : 30.0);
+    const double firstTick = std::ceil (viewStart / tickStep) * tickStep;
+    g.setFont (tokens.makeNumericFont (9.0f, false));
+    for (double t = firstTick; t <= viewStart + viewDur; t += tickStep)
     {
-        g.setColour (tokens.bgMeterWell);
-        if (tokens.cornerRadius > 0.5f)
-            g.fillRoundedRectangle (lane, 4.0f);
-        else
-            g.fillRect (lane);
+        const float x = timeToX (t, mixRect);
+        g.setColour (tokens.textMuted);
+        const int m = static_cast<int> (t) / 60;
+        const int s = static_cast<int> (t) % 60;
+        g.drawText (juce::String (m) + ":" + juce::String (s).paddedLeft ('0', 2),
+                    static_cast<int> (x) + 2, static_cast<int> (rulerRect.getY()), 34, 12,
+                    juce::Justification::centredLeft);
+        g.setColour (tokens.border.withAlpha (0.7f));
+        g.drawVerticalLine (static_cast<int> (x), rulerRect.getY() + 2.0f, rulerRect.getBottom());
+    }
 
-        g.setColour (tokens.gridLine);
-        g.drawHorizontalLine (static_cast<int> (lane.getCentreY()), lane.getX(), lane.getRight());
+    auto drawLaneWell = [&] (const juce::Rectangle<float>& lane, const juce::String& tag, juce::Colour accent)
+    {
+        RareLookAndFeel::drawInstrumentWell (g, lane, tokens);
 
-        // Time ticks every 10s or 30s depending on zoom
-        const double tickStep = (viewDur <= 60.0) ? 5.0 : ((viewDur <= 180.0) ? 15.0 : 30.0);
-        const double firstTick = std::ceil (viewStart / tickStep) * tickStep;
-        g.setFont (tokens.makeNumericFont (9.5f, false));
+        // Subtle center axis + time gridlines
+        g.setColour (tokens.gridLine.withAlpha (0.7f));
+        g.drawHorizontalLine (static_cast<int> (lane.getCentreY()), lane.getX() + 1.0f, lane.getRight() - 1.0f);
         for (double t = firstTick; t <= viewStart + viewDur; t += tickStep)
         {
             const float x = timeToX (t, lane);
-            g.setColour (tokens.gridLine.withAlpha (0.7f));
-            g.drawVerticalLine (static_cast<int> (x), lane.getY(), lane.getBottom());
-            g.setColour (tokens.textMuted);
-            const int m = static_cast<int> (t) / 60;
-            const int s = static_cast<int> (t) % 60;
-            g.drawText (juce::String (m) + ":" + juce::String (s).paddedLeft ('0', 2),
-                        static_cast<int> (x) + 3, static_cast<int> (lane.getY()) + 1, 36, 12,
-                        juce::Justification::centredLeft);
+            g.setColour (tokens.gridLine.withAlpha (0.45f));
+            g.drawVerticalLine (static_cast<int> (x), lane.getY() + 1.0f, lane.getBottom() - 1.0f);
         }
 
+        // Crisp translucent lane tag pill on top-right
+        g.setFont (tokens.makeFont (9.0f, true));
+        const int tw = static_cast<int> (std::ceil (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), tag))) + 12;
+        auto pill = juce::Rectangle<float> (lane.getRight() - static_cast<float> (tw) - 4.0f, lane.getY() + 3.0f,
+                                            static_cast<float> (tw), 13.0f);
+        g.setColour (tokens.bgCanvas.withAlpha (0.82f));
+        if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (pill, 3.0f);
+        else g.fillRect (pill);
         g.setColour (accent.withAlpha (0.85f));
-        g.setFont (tokens.makeFont (tokens.captionSize, true));
-        g.drawText (label, lane.toNearestInt().reduced (6, 2), juce::Justification::bottomLeft);
+        g.drawRect (pill, 1.0f);
+        g.drawText (tag, pill.toNearestInt(), juce::Justification::centred);
     };
 
     // 1. Mix Lane
-    drawLaneBg (mixRect, "YOUR MIX (fills in on playback)", tokens.accentPrimary);
+    drawLaneWell (mixRect, "MIX (A)", tokens.accentPrimary);
 
     const float mixMidY = mixRect.getCentreY();
     const float mixHalfH = mixRect.getHeight() * 0.44f;
     const int pixelW = std::max (1, static_cast<int> (mixRect.getWidth()));
-    const int stepPx = tokens.steppedCurves ? 3 : 1;
+    const int stepPx = tokens.steppedCurves ? 4 : 2;
 
-    g.setColour (tokens.accentPrimary.withAlpha (0.48f));
     for (int px = 0; px < pixelW; px += stepPx)
     {
         const double t0 = viewStart + (static_cast<double> (px) / static_cast<double> (pixelW)) * viewDur;
@@ -210,8 +222,15 @@ void TimelineComponent::paint (juce::Graphics& g)
         {
             const float yTop = mixMidY - std::clamp (mixBuckets[bIdx].maxPeak, 0.0f, 1.0f) * mixHalfH;
             const float yBot = mixMidY - std::clamp (mixBuckets[bIdx].minPeak, -1.0f, 0.0f) * mixHalfH;
-            g.fillRect (mixRect.getX() + static_cast<float> (px), yTop,
-                        static_cast<float> (stepPx), std::max (1.5f, yBot - yTop));
+            const float colW = static_cast<float> (std::max (1, stepPx - (tokens.steppedCurves ? 1 : 0)));
+            const float x = mixRect.getX() + static_cast<float> (px);
+            g.setColour (tokens.accentPrimary.withAlpha (0.35f));
+            g.fillRect (x, yTop, colW, std::max (2.0f, yBot - yTop));
+            // Bright inner energy core
+            const float coreTop = mixMidY - (mixMidY - yTop) * 0.55f;
+            const float coreBot = mixMidY + (yBot - mixMidY) * 0.55f;
+            g.setColour (tokens.accentPrimary.withAlpha (0.85f));
+            g.fillRect (x, coreTop, colW, std::max (1.5f, coreBot - coreTop));
         }
     }
 
@@ -248,32 +267,36 @@ void TimelineComponent::paint (juce::Graphics& g)
         if (hasIntegrated && integratedLufs > -65.0)
         {
             const float intY = lufsToY (integratedLufs, mixRect);
-            g.setColour (tokens.meterTarget.withAlpha (0.85f));
-            g.drawHorizontalLine (static_cast<int> (intY), mixRect.getX(), mixRect.getRight());
+            g.setColour (tokens.meterTarget.withAlpha (0.75f));
+            g.drawHorizontalLine (static_cast<int> (intY), mixRect.getX() + 1.0f, mixRect.getRight() - 1.0f);
         }
     }
 
-    // Mix drop marker
-    if (mixDropMarkerSec >= viewStart && mixDropMarkerSec <= viewStart + viewDur)
+    auto drawDropFlag = [&] (float x, const juce::Rectangle<float>& lane, const juce::String& label)
     {
-        const float mx = timeToX (mixDropMarkerSec, mixRect);
         g.setColour (tokens.accentPreview);
-        g.drawVerticalLine (static_cast<int> (mx), mixRect.getY(), mixRect.getBottom());
-        g.drawText ("DROP", static_cast<int> (mx) + 2, static_cast<int> (mixRect.getY()) + 12, 34, 12, juce::Justification::centredLeft);
-    }
+        g.drawVerticalLine (static_cast<int> (x), lane.getY() + 1.0f, lane.getBottom() - 1.0f);
+        auto flag = juce::Rectangle<float> (x, lane.getY() + 2.0f, 52.0f, 12.0f);
+        g.fillRect (flag);
+        g.setColour (tokens.bgCanvas);
+        g.setFont (tokens.makeFont (8.5f, true));
+        g.drawText (label, flag.toNearestInt(), juce::Justification::centred);
+    };
+
+    if (mixDropMarkerSec >= viewStart && mixDropMarkerSec <= viewStart + viewDur)
+        drawDropFlag (timeToX (mixDropMarkerSec, mixRect), mixRect, "MIX DROP");
 
     // 2. Reference Lane
-    const juce::String refLabel = (refData != nullptr)
-        ? ("REFERENCE: " + juce::String (refData->displayName) + "  (click/drag to shift offset)")
-        : "REFERENCE SLOT EMPTY — drag & drop WAV / AIFF / FLAC / MP3 anywhere";
-    drawLaneBg (refRect, refLabel, tokens.accentReference);
+    const juce::String refTag = (refData != nullptr)
+        ? ("REF (B): " + juce::String (refData->displayName))
+        : "REF (B): DROP AUDIO FILE";
+    drawLaneWell (refRect, refTag, tokens.accentReference);
 
     if (refData != nullptr && ! refData->waveform.empty())
     {
         const float refMidY = refRect.getCentreY();
         const float refHalfH = refRect.getHeight() * 0.44f;
 
-        g.setColour (tokens.accentReference.withAlpha (0.50f));
         for (int px = 0; px < pixelW; px += stepPx)
         {
             const double dawT = viewStart + (static_cast<double> (px) / static_cast<double> (pixelW)) * viewDur;
@@ -288,11 +311,16 @@ void TimelineComponent::paint (juce::Graphics& g)
             const auto& pk = refData->waveform[bIdx];
             const float yTop = refMidY - std::clamp (pk.maxVal, 0.0f, 1.0f) * refHalfH;
             const float yBot = refMidY - std::clamp (pk.minVal, -1.0f, 0.0f) * refHalfH;
-            g.fillRect (refRect.getX() + static_cast<float> (px), yTop,
-                        static_cast<float> (stepPx), std::max (1.5f, yBot - yTop));
+            const float colW = static_cast<float> (std::max (1, stepPx - (tokens.steppedCurves ? 1 : 0)));
+            const float x = refRect.getX() + static_cast<float> (px);
+            g.setColour (tokens.accentReference.withAlpha (0.35f));
+            g.fillRect (x, yTop, colW, std::max (2.0f, yBot - yTop));
+            const float coreTop = refMidY - (refMidY - yTop) * 0.55f;
+            const float coreBot = refMidY + (yBot - refMidY) * 0.55f;
+            g.setColour (tokens.accentReference.withAlpha (0.85f));
+            g.fillRect (x, coreTop, colW, std::max (1.5f, coreBot - coreTop));
         }
 
-        // Reference loudness overlay
         if (showLoudnessOverlay && ! refData->frames.empty())
         {
             juce::Path refLufsPath;
@@ -312,30 +340,35 @@ void TimelineComponent::paint (juce::Graphics& g)
                     else refLufsPath.lineTo (x, y);
                 }
             }
-            g.setColour (tokens.accentReference.brighter (0.35f));
+            g.setColour (tokens.accentReference.brighter (0.4f));
             g.strokePath (refLufsPath, juce::PathStrokeType (1.4f));
         }
 
-        // Reference drop marker (in DAW timeline coordinates = refDropMarkerSec - refOffsetSec)
         if (refDropMarkerSec >= 0.0)
         {
             const double markerDawT = refDropMarkerSec - refOffsetSec;
             if (markerDawT >= viewStart && markerDawT <= viewStart + viewDur)
-            {
-                const float rx = timeToX (markerDawT, refRect);
-                g.setColour (tokens.accentPreview);
-                g.drawVerticalLine (static_cast<int> (rx), refRect.getY(), refRect.getBottom());
-                g.drawText ("REF DROP", static_cast<int> (rx) + 2, static_cast<int> (refRect.getY()) + 12, 54, 12, juce::Justification::centredLeft);
-            }
+                drawDropFlag (timeToX (markerDawT, refRect), refRect, "REF DROP");
         }
     }
 
-    // 3. Shared Playhead across both lanes
+    // 3. Glowing Playhead needle with top diamond/triangle cap across both lanes
     if (playheadSec >= viewStart && playheadSec <= viewStart + viewDur)
     {
         const float px = timeToX (playheadSec, mixRect);
+        if (tokens.crtGlow)
+        {
+            g.setColour (tokens.textPrimary.withAlpha (0.22f));
+            g.fillRect (px - 3.0f, mixRect.getY(), 6.0f, refRect.getBottom() - mixRect.getY());
+        }
         g.setColour (playing ? tokens.textPrimary : tokens.textSecondary);
-        g.fillRect (px - 1.0f, mixRect.getY(), 2.0f, refRect.getBottom() - mixRect.getY());
+        g.fillRect (px - 1.0f, mixRect.getY() - 2.0f, 2.0f, refRect.getBottom() - mixRect.getY() + 2.0f);
+
+        juce::Path cap;
+        cap.addTriangle (px - 5.0f, rulerRect.getBottom() - 6.0f,
+                         px + 5.0f, rulerRect.getBottom() - 6.0f,
+                         px, rulerRect.getBottom() + 1.0f);
+        g.fillPath (cap);
     }
 }
 
@@ -357,7 +390,6 @@ void TimelineComponent::mouseDrag (const juce::MouseEvent& e)
 
     const auto refRect = getRefLaneBounds();
     const double dx = static_cast<double> (e.position.x - dragStartX);
-    // Dragging waveform right means moving audio later -> decreasing offset (refT = dawT + offset)
     const double deltaSec = -(dx / std::max (1.0, static_cast<double> (refRect.getWidth()))) * zoomWindowSec;
     refOffsetSec = std::clamp (dragInitialOffsetSec + deltaSec, -600.0, 600.0);
 

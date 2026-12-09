@@ -46,12 +46,19 @@ if(RARE_METER_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
 endif()
 
-# Embedded binary resources (platforms.json, etc.)
+# Embedded binary resources (platforms.json and OFL fonts)
 juce_add_binary_data(RareMeterAssets
     HEADER_NAME RareMeterAssets.h
     NAMESPACE RareMeterAssets
     SOURCES
         resources/platforms.json
+        resources/fonts/ChakraPetch-Medium.ttf
+        resources/fonts/ChakraPetch-Bold.ttf
+        resources/fonts/IBMPlexMono-Medium.ttf
+        resources/fonts/IBMPlexMono-Bold.ttf
+        resources/fonts/Silkscreen-Regular.ttf
+        resources/fonts/Silkscreen-Bold.ttf
+        resources/fonts/PressStart2P-Regular.ttf
 )
 set_target_properties(RareMeterAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 

@@ -6,6 +6,17 @@
 namespace rare::ui
 {
 
+namespace
+{
+juce::String fmtTimestamp (double sec)
+{
+    if (sec < 0.0) return "--";
+    const int m = static_cast<int> (sec) / 60;
+    const double s = sec - static_cast<double> (m * 60);
+    return juce::String (m) + ":" + juce::String (s, 1).paddedLeft ('0', 4);
+}
+} // namespace
+
 ReferencePanel::ReferencePanel()
 {
     tokens = makeModernTheme();
@@ -48,7 +59,7 @@ ReferencePanel::ReferencePanel()
     addAndMakeVisible (levelMatchBtn);
 
     matchModeBox.addItem ("Integrated", 1);
-    matchModeBox.addItem ("Live Short-Term", 2);
+    matchModeBox.addItem ("Live ST", 2);
     matchModeBox.setSelectedId (1, juce::dontSendNotification);
     matchModeBox.onChange = [this]
     {
@@ -87,7 +98,8 @@ void ReferencePanel::setTokens (const DesignTokens& newTokens)
 {
     tokens = newTokens;
     abButton.setColour (juce::TextButton::buttonOnColourId, tokens.accentReference);
-    abButton.setColour (juce::TextButton::buttonColourId, tokens.accentPrimary.withAlpha (0.25f));
+    abButton.setColour (juce::TextButton::buttonColourId, tokens.accentPrimary.withAlpha (0.28f));
+    alignDropBtn.setColour (juce::TextButton::buttonColourId, tokens.accentPreview.withAlpha (0.24f));
     repaint();
 }
 
@@ -140,6 +152,9 @@ void ReferencePanel::updateState (int activeSlot,
 
     levelMatchBtn.setToggleState (levelMatch, juce::dontSendNotification);
     matchModeBox.setSelectedId (matchMode == rare::dsp::LevelMatchMode::ShortTermLive ? 2 : 1, juce::dontSendNotification);
+
+    markMixBtn.setButtonText (mixDropSeconds >= 0.0 ? ("Mix " + fmtTimestamp (mixDropSeconds)) : "Mark Mix Drop");
+    markRefBtn.setButtonText (refDropSeconds >= 0.0 ? ("Ref " + fmtTimestamp (refDropSeconds)) : "Mark Ref Drop");
 
     for (int i = 0; i < 4; ++i)
     {
@@ -198,13 +213,13 @@ void ReferencePanel::resized()
 
     area.removeFromTop (6);
 
-    // Big A/B + Level Match row
+    // Tactile A/B + Level Match row
     auto abRow = area.removeFromTop (32);
-    abButton.setBounds (abRow.removeFromLeft (std::min (190, abRow.getWidth() / 2)));
-    abRow.removeFromLeft (8);
-    levelMatchBtn.setBounds (abRow.removeFromLeft (92));
+    abButton.setBounds (abRow.removeFromLeft (std::min (194, abRow.getWidth() / 2)));
     abRow.removeFromLeft (6);
-    matchModeBox.setBounds (abRow.removeFromLeft (std::min (120, abRow.getWidth())));
+    levelMatchBtn.setBounds (abRow.removeFromLeft (92));
+    abRow.removeFromLeft (4);
+    matchModeBox.setBounds (abRow);
 
     area.removeFromTop (6);
 
@@ -234,29 +249,34 @@ void ReferencePanel::resized()
 
 void ReferencePanel::paint (juce::Graphics& g)
 {
-    RareLookAndFeel::drawPanelFrame (g, getLocalBounds().toFloat(), tokens, listeningRef || isDragHovering);
+    RareLookAndFeel::drawPanelFrame (g, getLocalBounds().toFloat(), tokens, listeningRef || isDragHovering, tokens.accentReference);
 
     auto area = getLocalBounds().reduced (10, 6);
     auto header = area.removeFromTop (22);
     g.setColour (listeningRef ? tokens.accentReference : tokens.textSecondary);
     g.setFont (tokens.makeFont (tokens.sectionTitleSize, true));
-    g.drawText ("REFERENCE A/B (PLAYHEAD SYNC)", header.withTrimmedRight (210), juce::Justification::centredLeft);
+    g.drawText ("REFERENCE A/B  |  SYNC", header.withTrimmedRight (214), juce::Justification::centredLeft);
 
-    // Info card in the middle between A/B row and Offset buttons
     area.removeFromTop (44);
     area.removeFromBottom (56);
 
-    if (area.getHeight() < 24)
+    if (area.getHeight() < 34)
         return;
 
     auto card = area.toFloat();
-    g.setColour (isDragHovering ? tokens.accentReference.withAlpha (0.20f) : tokens.bgMeterWell);
-    if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (card, 5.0f);
-    else g.fillRect (card);
-    g.setColour (isDragHovering ? tokens.accentReference : tokens.border);
-    g.drawRect (card, 1.0f);
+    if (isDragHovering)
+    {
+        g.setColour (tokens.accentReference.withAlpha (0.22f));
+        g.fillRect (card);
+        g.setColour (tokens.accentReference);
+        g.drawRect (card, 2.0f);
+    }
+    else
+    {
+        RareLookAndFeel::drawInstrumentWell (g, card, tokens);
+    }
 
-    auto inner = area.reduced (8, 4);
+    auto inner = area.reduced (8, 6);
     if (loading)
     {
         g.setColour (tokens.accentPrimary);
@@ -277,41 +297,82 @@ void ReferencePanel::paint (juce::Graphics& g)
     {
         g.setColour (tokens.textMuted);
         g.setFont (tokens.makeFont (tokens.bodySize, false));
-        g.drawFittedText ("Drop WAV / AIFF / FLAC / MP3 here (Slot " + juce::String (currentSlot + 1) + ")",
+        g.drawFittedText ("Drop WAV / AIFF / FLAC / MP3 here  |  Slot " + juce::String (currentSlot + 1),
                           inner, juce::Justification::centred, 2);
         return;
     }
 
-    // Show analyzed track stats + raw loudness difference
-    g.setColour (tokens.textPrimary);
-    g.setFont (tokens.makeFont (tokens.bodySize, true));
+    // 1. Track title + duration pill
+    auto titleRow = inner.removeFromTop (18);
     const int mins = static_cast<int> (data->durationSec) / 60;
     const int secs = static_cast<int> (data->durationSec) % 60;
-    g.drawText (juce::String (data->displayName) + "  (" + juce::String (mins) + ":" + juce::String (secs).paddedLeft ('0', 2) + ")",
-                inner.removeFromTop (16), juce::Justification::centredLeft);
-
+    auto durPill = titleRow.removeFromRight (52).toFloat();
+    g.setColour (tokens.accentReference.withAlpha (0.18f));
+    if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (durPill, 3.0f);
+    else g.fillRect (durPill);
     g.setColour (tokens.accentReference);
-    g.setFont (tokens.makeNumericFont (tokens.captionSize, true));
-    juce::String stats = "I: " + juce::String (data->integratedLufs, 1) + " LUFS   "
-                       + "LRA: " + juce::String (data->loudnessRangeLu, 1) + " LU   "
-                       + "TP: " + juce::String (data->truePeakDbTP, 1) + " dBTP   "
-                       + "Offset: " + juce::String (offsetSeconds >= 0.0 ? "+" : "") + juce::String (offsetSeconds, 2) + "s";
-    g.drawText (stats, inner.removeFromTop (15), juce::Justification::centredLeft);
+    g.setFont (tokens.makeNumericFont (9.5f, true));
+    g.drawText (juce::String (mins) + ":" + juce::String (secs).paddedLeft ('0', 2), durPill.toNearestInt(), juce::Justification::centred);
 
-    if (mixHasInt && data->hasIntegrated)
+    g.setColour (tokens.textPrimary);
+    g.setFont (tokens.makeFont (tokens.bodySize, true));
+    g.drawFittedText (juce::String (data->displayName), titleRow.withTrimmedRight (6), juce::Justification::centredLeft, 1);
+
+    inner.removeFromTop (6);
+
+    // 2. Three rich telemetry mini-cards: INT LUFS | LRA | TRUE PEAK | OFFSET
+    auto statsRow = inner.removeFromTop (std::min (42, std::max (28, inner.getHeight() - 24)));
+    const int sw = (statsRow.getWidth() - 12) / 4;
+
+    auto drawMiniChip = [&] (juce::Rectangle<int> box, const juce::String& lbl, const juce::String& val, juce::Colour col)
+    {
+        auto bf = box.toFloat();
+        g.setColour (tokens.bgPanelElevated.withAlpha (0.85f));
+        if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (bf, 4.0f);
+        else g.fillRect (bf);
+        g.setColour (col.withAlpha (0.65f));
+        g.fillRect (bf.getX(), bf.getY(), bf.getWidth(), 2.0f);
+
+        auto in = box.reduced (5, 3);
+        g.setColour (tokens.textMuted);
+        g.setFont (tokens.makeFont (8.0f, true));
+        g.drawText (lbl, in.removeFromTop (10), juce::Justification::centredLeft);
+
+        g.setColour (col);
+        g.setFont (tokens.makeNumericFont (11.5f, true));
+        g.drawFittedText (val, in, juce::Justification::centredLeft, 1);
+    };
+
+    drawMiniChip (statsRow.removeFromLeft (sw), "INT LUFS", juce::String (data->integratedLufs, 1), tokens.accentReference);
+    statsRow.removeFromLeft (4);
+    drawMiniChip (statsRow.removeFromLeft (sw), "LRA", juce::String (data->loudnessRangeLu, 1) + " LU", tokens.textPrimary);
+    statsRow.removeFromLeft (4);
+    drawMiniChip (statsRow.removeFromLeft (sw), "TRUE PK", juce::String (data->truePeakDbTP, 1), data->truePeakDbTP > 0.0 ? tokens.meterClip : tokens.meterSafe);
+    statsRow.removeFromLeft (4);
+    drawMiniChip (statsRow, "OFFSET", (offsetSeconds >= 0.0 ? "+" : "") + juce::String (offsetSeconds, 2) + "s", tokens.accentPrimary);
+
+    inner.removeFromTop (5);
+
+    // 3. Loudness delta status banner at bottom of card
+    if (mixHasInt && data->hasIntegrated && inner.getHeight() >= 14)
     {
         const double rawDiff = data->integratedLufs - mixIntLufs;
         juce::String diffMsg;
         if (std::abs (rawDiff) < 0.1)
-            diffMsg = "Reference & Mix have equal loudness";
+            diffMsg = "Ref & Mix matched in loudness";
         else if (rawDiff > 0.0)
-            diffMsg = "Reference is " + juce::String (rawDiff, 1) + " LU louder" + (levelMatch ? " (Level Matched)" : " (Raw)");
+            diffMsg = "Ref is +" + juce::String (rawDiff, 1) + " LU louder  |  " + (levelMatch ? "LEVEL MATCHED" : "RAW LEVEL");
         else
-            diffMsg = "Reference is " + juce::String (-rawDiff, 1) + " LU quieter" + (levelMatch ? " (Level Matched)" : " (Raw)");
+            diffMsg = "Ref is " + juce::String (rawDiff, 1) + " LU quieter  |  " + (levelMatch ? "LEVEL MATCHED" : "RAW LEVEL");
 
-        g.setColour (levelMatch ? tokens.meterSafe : tokens.accentPreview);
+        const auto barCol = levelMatch ? tokens.meterSafe : tokens.accentPreview;
+        auto bar = inner.toFloat();
+        g.setColour (barCol.withAlpha (0.14f));
+        if (tokens.cornerRadius > 0.5f) g.fillRoundedRectangle (bar, 4.0f);
+        else g.fillRect (bar);
+        g.setColour (barCol);
         g.setFont (tokens.makeFont (tokens.captionSize, true));
-        g.drawText (diffMsg, inner, juce::Justification::centredLeft);
+        g.drawFittedText (diffMsg, inner.reduced (6, 0), juce::Justification::centredLeft, 1);
     }
 }
 

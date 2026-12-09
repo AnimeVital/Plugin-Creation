@@ -1,5 +1,6 @@
 #pragma once
 
+#include "RareMeterAssets.h"
 #include <juce_graphics/juce_graphics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -22,6 +23,38 @@ enum class LayoutPreset : int
 };
 
 /**
+ * Process-wide embedded OFL typeface cache (loaded once from RareMeterAssets binary data).
+ */
+struct RareTypefaces
+{
+    juce::Typeface::Ptr chakraMedium;
+    juce::Typeface::Ptr chakraBold;
+    juce::Typeface::Ptr plexMonoMedium;
+    juce::Typeface::Ptr plexMonoBold;
+    juce::Typeface::Ptr silkRegular;
+    juce::Typeface::Ptr silkBold;
+    juce::Typeface::Ptr pressStart;
+
+    static const RareTypefaces& get()
+    {
+        static const RareTypefaces instance;
+        return instance;
+    }
+
+private:
+    RareTypefaces()
+        : chakraMedium (juce::Typeface::createSystemTypefaceFor (RareMeterAssets::ChakraPetchMedium_ttf, RareMeterAssets::ChakraPetchMedium_ttfSize)),
+          chakraBold (juce::Typeface::createSystemTypefaceFor (RareMeterAssets::ChakraPetchBold_ttf, RareMeterAssets::ChakraPetchBold_ttfSize)),
+          plexMonoMedium (juce::Typeface::createSystemTypefaceFor (RareMeterAssets::IBMPlexMonoMedium_ttf, RareMeterAssets::IBMPlexMonoMedium_ttfSize)),
+          plexMonoBold (juce::Typeface::createSystemTypefaceFor (RareMeterAssets::IBMPlexMonoBold_ttf, RareMeterAssets::IBMPlexMonoBold_ttfSize)),
+          silkRegular (juce::Typeface::createSystemTypefaceFor (RareMeterAssets::SilkscreenRegular_ttf, RareMeterAssets::SilkscreenRegular_ttfSize)),
+          silkBold (juce::Typeface::createSystemTypefaceFor (RareMeterAssets::SilkscreenBold_ttf, RareMeterAssets::SilkscreenBold_ttfSize)),
+          pressStart (juce::Typeface::createSystemTypefaceFor (RareMeterAssets::PressStart2PRegular_ttf, RareMeterAssets::PressStart2PRegular_ttfSize))
+    {
+    }
+};
+
+/**
  * Single source of truth for both Modern and 8-bit themes (SPEC section 8).
  * Every panel, meter, curve, and control reads exclusively from DesignTokens.
  */
@@ -33,9 +66,11 @@ struct DesignTokens
     // Surfaces & borders
     juce::Colour bgCanvas;
     juce::Colour bgPanel;
+    juce::Colour bgPanelTop;       // subtle top gradient / specular sheen
     juce::Colour bgPanelElevated;
     juce::Colour bgMeterWell;
     juce::Colour border;
+    juce::Colour borderHighlight;
     juce::Colour borderAccent;
     juce::Colour gridLine;
 
@@ -62,10 +97,10 @@ struct DesignTokens
     juce::Colour diffMinus;
 
     // Geometry & visual rendering flags
-    float cornerRadius = 8.0f;
+    float cornerRadius = 10.0f;
     float borderThickness = 1.0f;
     float panelPadding = 10.0f;
-    float meterSegmentHeight = 6.0f;
+    float meterSegmentHeight = 5.0f;
     float meterSegmentGap = 2.0f;
 
     bool meterSegmented = false;
@@ -73,30 +108,37 @@ struct DesignTokens
     bool crtScanlines = false;
     bool crtGlow = false;
     bool pixelFontStyle = false;
+    bool drawPixelCornerBrackets = false;
 
     // Font sizes (readable from 2m away for hero LUFS/True Peak)
-    float heroReadoutSize = 36.0f;
-    float metricValueSize = 18.0f;
-    float sectionTitleSize = 12.5f;
+    float heroReadoutSize = 44.0f;
+    float metricValueSize = 17.5f;
+    float sectionTitleSize = 12.0f;
     float bodySize = 12.0f;
     float captionSize = 10.5f;
 
     juce::Font makeFont (float height, bool bold = false) const
     {
+        const auto& tf = RareTypefaces::get();
         if (pixelFontStyle)
-        {
-            return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                                  height,
-                                                  bold ? juce::Font::bold : juce::Font::plain));
-        }
-        return juce::Font (juce::FontOptions (height, bold ? juce::Font::bold : juce::Font::plain));
+            return juce::Font (juce::FontOptions (bold ? tf.silkBold : tf.silkRegular).withHeight (height * 0.92f));
+        return juce::Font (juce::FontOptions (bold ? tf.chakraBold : tf.chakraMedium).withHeight (height));
+    }
+
+    juce::Font makeBrandFont (float height) const
+    {
+        const auto& tf = RareTypefaces::get();
+        if (pixelFontStyle)
+            return juce::Font (juce::FontOptions (tf.pressStart).withHeight (height * 0.78f));
+        return juce::Font (juce::FontOptions (tf.chakraBold).withHeight (height));
     }
 
     juce::Font makeNumericFont (float height, bool bold = true) const
     {
-        return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                              height,
-                                              bold ? juce::Font::bold : juce::Font::plain));
+        const auto& tf = RareTypefaces::get();
+        if (pixelFontStyle)
+            return juce::Font (juce::FontOptions (bold ? tf.silkBold : tf.silkRegular).withHeight (height * 0.94f));
+        return juce::Font (juce::FontOptions (bold ? tf.plexMonoBold : tf.plexMonoMedium).withHeight (height));
     }
 };
 
