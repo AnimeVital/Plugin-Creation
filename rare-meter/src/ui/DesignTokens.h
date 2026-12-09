@@ -1,0 +1,103 @@
+#pragma once
+
+#include <juce_graphics/juce_graphics.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace rare::ui
+{
+
+enum class ThemeId : int
+{
+    Modern   = 0,
+    EightBit = 1
+};
+
+enum class LayoutPreset : int
+{
+    Full      = 0,
+    Loudness  = 1,
+    Stereo    = 2,
+    Spectrum  = 3,
+    Reference = 4
+};
+
+/**
+ * Single source of truth for both Modern and 8-bit themes (SPEC section 8).
+ * Every panel, meter, curve, and control reads exclusively from DesignTokens.
+ */
+struct DesignTokens
+{
+    ThemeId id = ThemeId::Modern;
+    const char* name = "Modern";
+
+    // Surfaces & borders
+    juce::Colour bgCanvas;
+    juce::Colour bgPanel;
+    juce::Colour bgPanelElevated;
+    juce::Colour bgMeterWell;
+    juce::Colour border;
+    juce::Colour borderAccent;
+    juce::Colour gridLine;
+
+    // Typography colors
+    juce::Colour textPrimary;
+    juce::Colour textSecondary;
+    juce::Colour textMuted;
+
+    // Accents
+    juce::Colour accentPrimary;    // Mix curve / active highlight
+    juce::Colour accentSecondary;  // Short-term / secondary readout
+    juce::Colour accentReference;  // Reference track waveform, spectrum & B button
+    juce::Colour accentPreview;    // Streaming platform PREVIEW alert banner
+    juce::Colour accentSnapshot;   // Frozen snapshot overlay
+
+    // Meter zones
+    juce::Colour meterSafe;
+    juce::Colour meterTarget;
+    juce::Colour meterHot;
+    juce::Colour meterClip;
+
+    // Comparison difference curve
+    juce::Colour diffPlus;
+    juce::Colour diffMinus;
+
+    // Geometry & visual rendering flags
+    float cornerRadius = 8.0f;
+    float borderThickness = 1.0f;
+    float panelPadding = 10.0f;
+    float meterSegmentHeight = 6.0f;
+    float meterSegmentGap = 2.0f;
+
+    bool meterSegmented = false;
+    bool steppedCurves = false;
+    bool crtScanlines = false;
+    bool crtGlow = false;
+    bool pixelFontStyle = false;
+
+    // Font sizes (readable from 2m away for hero LUFS/True Peak)
+    float heroReadoutSize = 36.0f;
+    float metricValueSize = 18.0f;
+    float sectionTitleSize = 12.5f;
+    float bodySize = 12.0f;
+    float captionSize = 10.5f;
+
+    juce::Font makeFont (float height, bool bold = false) const
+    {
+        if (pixelFontStyle)
+        {
+            return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                  height,
+                                                  bold ? juce::Font::bold : juce::Font::plain));
+        }
+        return juce::Font (juce::FontOptions (height, bold ? juce::Font::bold : juce::Font::plain));
+    }
+
+    juce::Font makeNumericFont (float height, bool bold = true) const
+    {
+        return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                              height,
+                                              bold ? juce::Font::bold : juce::Font::plain));
+    }
+};
+
+} // namespace rare::ui
