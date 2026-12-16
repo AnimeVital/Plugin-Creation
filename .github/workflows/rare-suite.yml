@@ -1,0 +1,152 @@
+name: Build & Validate Rare Plugin Suite (All 8 Plugins)
+
+on:
+  push:
+    branches: [ main, "feat/**" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }} (${{ matrix.batch }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows (x64 MSVC)
+            os: windows-latest
+            os_tag: Windows
+            batch: batch1
+            targets: "RareVinyl_VST3 RareVinyl_CLAP RareVinyl_Standalone RareTape_VST3 RareTape_CLAP RareTape_Standalone RareCrunch_VST3 RareCrunch_CLAP RareCrunch_Standalone RareStop_VST3 RareStop_CLAP RareStop_Standalone RareSuiteTests"
+            run_tests: true
+            pluginval_asset: pluginval_Windows.zip
+          - name: Windows (x64 MSVC)
+            os: windows-latest
+            os_tag: Windows
+            batch: batch2
+            targets: "RareDuck_VST3 RareDuck_CLAP RareDuck_Standalone RareDrive_VST3 RareDrive_CLAP RareDrive_Standalone RareEQ_VST3 RareEQ_CLAP RareEQ_Standalone RareWobble_VST3 RareWobble_CLAP RareWobble_Standalone"
+            run_tests: false
+            pluginval_asset: pluginval_Windows.zip
+          - name: macOS (Universal arm64 + x86_64)
+            os: macos-15
+            os_tag: macOS
+            batch: batch1
+            targets: "RareVinyl_VST3 RareVinyl_AU RareVinyl_CLAP RareVinyl_Standalone RareTape_VST3 RareTape_AU RareTape_CLAP RareTape_Standalone RareCrunch_VST3 RareCrunch_AU RareCrunch_CLAP RareCrunch_Standalone RareStop_VST3 RareStop_AU RareStop_CLAP RareStop_Standalone RareSuiteTests"
+            run_tests: true
+            pluginval_asset: pluginval_macOS.zip
+          - name: macOS (Universal arm64 + x86_64)
+            os: macos-15
+            os_tag: macOS
+            batch: batch2
+            targets: "RareDuck_VST3 RareDuck_AU RareDuck_CLAP RareDuck_Standalone RareDrive_VST3 RareDrive_AU RareDrive_CLAP RareDrive_Standalone RareEQ_VST3 RareEQ_AU RareEQ_CLAP RareEQ_Standalone RareWobble_VST3 RareWobble_AU RareWobble_CLAP RareWobble_Standalone"
+            run_tests: false
+            pluginval_asset: pluginval_macOS.zip
+          - name: Linux (x64 GCC)
+            os: ubuntu-24.04
+            os_tag: Linux
+            batch: batch1
+            targets: "RareVinyl_VST3 RareVinyl_CLAP RareTape_VST3 RareTape_CLAP RareCrunch_VST3 RareCrunch_CLAP RareStop_VST3 RareStop_CLAP RareSuiteTests"
+            run_tests: true
+            pluginval_asset: pluginval_Linux.zip
+          - name: Linux (x64 GCC)
+            os: ubuntu-24.04
+            os_tag: Linux
+            batch: batch2
+            targets: "RareDuck_VST3 RareDuck_CLAP RareDrive_VST3 RareDrive_CLAP RareEQ_VST3 RareEQ_CLAP RareWobble_VST3 RareWobble_CLAP"
+            run_tests: false
+            pluginval_asset: pluginval_Linux.zip
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux JUCE dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev xvfb
+
+      - name: Configure CMake (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cmake -S . -B build-suite -A x64
+
+      - name: Configure CMake (macOS Universal)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cmake -S . -B build-suite -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+
+      - name: Configure CMake (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: cmake -S . -B build-suite -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build batch plugins
+        shell: bash
+        run: |
+          cmake --build build-suite --config Release --parallel --target ${{ matrix.targets }}
+
+      - name: Run Catch2 unit tests
+        if: matrix.run_tests
+        shell: bash
+        run: ctest --test-dir build-suite -C Release --output-on-failure
+
+      - name: Download pluginval v1.0.4
+        shell: bash
+        run: |
+          mkdir -p pluginval_bin
+          curl -fSL "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/${{ matrix.pluginval_asset }}" -o pluginval.zip
+          (cd pluginval_bin && cmake -E tar xf ../pluginval.zip)
+
+      - name: Validate VST3 plugins (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path build-suite -Recurse -Filter "Rare *.vst3" | ForEach-Object {
+            Write-Host "Validating VST3: $($_.FullName)"
+            .\pluginval_bin\pluginval.exe --strictness-level 5 --validate-in-process --validate "$($_.FullName)"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Validate VST3 plugins (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          xattr -dr com.apple.quarantine ./pluginval_bin/pluginval.app || true
+          find build-suite -name "Rare *.vst3" | while read -r vst3; do
+            echo "Validating VST3: $vst3"
+            ./pluginval_bin/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --validate "$vst3"
+          done
+
+      - name: Validate VST3 plugins (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          chmod +x ./pluginval_bin/pluginval
+          find build-suite -name "Rare *.vst3" | while read -r vst3; do
+            echo "Validating VST3: $vst3"
+            xvfb-run -a ./pluginval_bin/pluginval --strictness-level 5 --validate-in-process --validate "$vst3"
+          done
+
+      - name: Stage installable plugin bundles
+        shell: bash
+        run: |
+          mkdir -p artifacts/VST3 artifacts/CLAP artifacts/AU artifacts/Standalone
+          find build-suite -maxdepth 5 -name "*.vst3" -exec cp -R {} artifacts/VST3/ \;
+          find build-suite -maxdepth 5 -name "*.clap" -exec cp -R {} artifacts/CLAP/ \;
+          find build-suite -maxdepth 5 -name "*.component" -exec cp -R {} artifacts/AU/ \;
+          find build-suite -maxdepth 5 \( -path "*/Standalone/Rare *" \) -exec cp -R {} artifacts/Standalone/ \;
+          ls -la artifacts/VST3 artifacts/CLAP
+
+      - name: Upload batch artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rare-suite-${{ matrix.os_tag }}-${{ matrix.batch }}
+          path: artifacts/
