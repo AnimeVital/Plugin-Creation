@@ -130,7 +130,8 @@ jobs:
         shell: bash
         run: |
           chmod +x ./pluginval_bin/pluginval
-          find build-suite -name "Rare *.vst3" | while read -r vst3; do
+          find build-suite -path "*.vst3/Contents/*/*.so" | sort | while read -r so; do
+            vst3="${so%/Contents/*}"
             echo "Validating VST3: $vst3"
             xvfb-run -a ./pluginval_bin/pluginval --strictness-level 5 --validate-in-process --validate "$vst3"
           done
@@ -139,7 +140,13 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts/VST3 artifacts/CLAP artifacts/AU artifacts/Standalone
-          find build-suite -maxdepth 5 -name "*.vst3" -exec cp -R {} artifacts/VST3/ \;
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            find build-suite -path "*.vst3/Contents/*/*.so" | while read -r so; do
+              cp -R "${so%/Contents/*}" artifacts/VST3/
+            done
+          else
+            find build-suite -maxdepth 5 -name "*.vst3" -exec cp -R {} artifacts/VST3/ \;
+          fi
           find build-suite -maxdepth 5 -name "*.clap" -exec cp -R {} artifacts/CLAP/ \;
           find build-suite -maxdepth 5 -name "*.component" -exec cp -R {} artifacts/AU/ \;
           find build-suite -maxdepth 5 \( -path "*/Standalone/Rare *" \) -exec cp -R {} artifacts/Standalone/ \;
