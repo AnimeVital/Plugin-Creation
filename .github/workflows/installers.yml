@@ -1,0 +1,158 @@
+name: Build Rare Music Plugin Installers (Windows + macOS)
+
+on:
+  push:
+    branches: [ main, installers ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-rare-meter:
+    name: Build Rare Meter (${{ matrix.os_tag }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            os_tag: Windows
+          - os: macos-15
+            os_tag: macOS
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cmake -S rare-meter -B build-meter -A x64 -DRARE_METER_BUILD_TESTS=OFF
+
+      - name: Configure CMake (macOS Universal)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cmake -S rare-meter -B build-meter -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+            -DRARE_METER_BUILD_TESTS=OFF
+
+      - name: Build Rare Meter
+        shell: bash
+        run: cmake --build build-meter --config Release --parallel
+
+      - name: Stage Rare Meter artifacts
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          find build-meter/RareMeter_artefacts -maxdepth 4 \( -name "*.vst3" -o -name "*.component" -o -name "*.clap" -o -name "Rare Meter.exe" -o -name "Rare Meter.app" \) -exec cp -R {} artifacts/ \;
+          ls -la artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rare-meter-${{ matrix.os_tag }}
+          path: artifacts/
+
+  build-suite:
+    name: Build Suite (${{ matrix.os_tag }} ${{ matrix.batch }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            os_tag: Windows
+            batch: batch1
+            targets: "RareVinyl_VST3 RareVinyl_CLAP RareVinyl_Standalone RareTape_VST3 RareTape_CLAP RareTape_Standalone RareCrunch_VST3 RareCrunch_CLAP RareCrunch_Standalone RareStop_VST3 RareStop_CLAP RareStop_Standalone"
+          - os: windows-latest
+            os_tag: Windows
+            batch: batch2
+            targets: "RareDuck_VST3 RareDuck_CLAP RareDuck_Standalone RareDrive_VST3 RareDrive_CLAP RareDrive_Standalone RareEQ_VST3 RareEQ_CLAP RareEQ_Standalone RareWobble_VST3 RareWobble_CLAP RareWobble_Standalone"
+          - os: macos-15
+            os_tag: macOS
+            batch: batch1
+            targets: "RareVinyl_VST3 RareVinyl_AU RareVinyl_CLAP RareVinyl_Standalone RareTape_VST3 RareTape_AU RareTape_CLAP RareTape_Standalone RareCrunch_VST3 RareCrunch_AU RareCrunch_CLAP RareCrunch_Standalone RareStop_VST3 RareStop_AU RareStop_CLAP RareStop_Standalone"
+          - os: macos-15
+            os_tag: macOS
+            batch: batch2
+            targets: "RareDuck_VST3 RareDuck_AU RareDuck_CLAP RareDuck_Standalone RareDrive_VST3 RareDrive_AU RareDrive_CLAP RareDrive_Standalone RareEQ_VST3 RareEQ_AU RareEQ_CLAP RareEQ_Standalone RareWobble_VST3 RareWobble_AU RareWobble_CLAP RareWobble_Standalone"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cmake -S . -B build-suite -A x64 -DRARE_SUITE_BUILD_TESTS=OFF
+
+      - name: Configure CMake (macOS Universal)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cmake -S . -B build-suite -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+            -DRARE_SUITE_BUILD_TESTS=OFF
+
+      - name: Build batch plugins
+        shell: bash
+        run: cmake --build build-suite --config Release --parallel --target ${{ matrix.targets }}
+
+      - name: Stage batch plugins
+        shell: bash
+        run: |
+          mkdir -p artifacts/VST3 artifacts/CLAP artifacts/AU artifacts/Standalone
+          find build-suite -maxdepth 5 -name "*.vst3" -exec cp -R {} artifacts/VST3/ \;
+          find build-suite -maxdepth 5 -name "*.clap" -exec cp -R {} artifacts/CLAP/ \;
+          find build-suite -maxdepth 5 -name "*.component" -exec cp -R {} artifacts/AU/ \;
+          find build-suite -maxdepth 5 \( -path "*/Standalone/Rare *" \) -exec cp -R {} artifacts/Standalone/ \;
+          ls -la artifacts/VST3 artifacts/CLAP
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rare-suite-${{ matrix.os_tag }}-${{ matrix.batch }}
+          path: artifacts/
+
+  package-windows-installers:
+    name: Package Windows Installers (Inno Setup)
+    needs: [ build-rare-meter, build-suite ]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-Windows*"
+          path: downloaded-artifacts
+
+      - name: Build Inno Setup installers
+        shell: pwsh
+        run: ./scripts/build-windows-installers.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rare-installers-Windows
+          path: dist-installers-windows/
+
+  package-macos-installers:
+    name: Package macOS Installers (pkgbuild + productbuild)
+    needs: [ build-rare-meter, build-suite ]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-macOS*"
+          path: downloaded-artifacts
+
+      - name: Build macOS pkg installers
+        shell: bash
+        run: |
+          chmod +x scripts/build-macos-installers.sh
+          ./scripts/build-macos-installers.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rare-installers-macOS
+          path: dist-installers-macos/
