@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
+#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -32,6 +33,7 @@ public:
             repaint();
         };
         addAndMakeVisible (themeBtn);
+        addAndMakeVisible (updateControl);
 
         convBox.addItemList ({ "Clean", "Old Sampler", "Console" }, 1);
         addAndMakeVisible (convBox);
@@ -103,6 +105,7 @@ public:
     {
         auto top = getLocalBounds().removeFromTop (44);
         themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
+        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
         convBox.setBounds (getLocalBounds().withTrimmedTop (50).removeFromTop (34).reduced (16, 4).removeFromLeft (180));
 
         auto area = getLocalBounds().withTrimmedTop (254).reduced (14, 6);
@@ -117,6 +120,7 @@ private:
 
     RareCrunchProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
+    rare::ui::UpdateControl updateControl { "rare-crunch", JucePlugin_VersionString };
     juce::TextButton themeBtn;
     juce::ComboBox convBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> convAtt;

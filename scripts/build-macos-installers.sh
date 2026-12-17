@@ -91,8 +91,9 @@ for entry in "${PLUGINS[@]}"; do
   pkgbuild \
     --root "$payload" \
     --identifier "com.raremusic.$pid" \
-    --version "0.1.0" \
+    --version "0.2.0" \
     --install-location "/" \
+    --min-os-version "12.0" \
     --compression latest \
     "$comp_pkg"
 
@@ -113,7 +114,7 @@ for entry in "${PLUGINS[@]}"; do
   <choice id="choice_$pid" title="$name" description="$desc">
     <pkg-ref id="com.raremusic.$pid"/>
   </choice>
-  <pkg-ref id="com.raremusic.$pid" version="0.1.0">$prefix-component.pkg</pkg-ref>
+  <pkg-ref id="com.raremusic.$pid" version="0.2.0">$prefix-component.pkg</pkg-ref>
 </installer-gui-script>
 EOF
 
@@ -127,7 +128,7 @@ EOF
   CHOICE_DEFS+="  <choice id=\"choice_$pid\" title=\"$name\" description=\"$desc\" selected=\"true\">"$'\n'
   CHOICE_DEFS+="    <pkg-ref id=\"com.raremusic.$pid\"/>"$'\n'
   CHOICE_DEFS+="  </choice>"$'\n'
-  PKGREF_DEFS+="  <pkg-ref id=\"com.raremusic.$pid\" version=\"0.1.0\">$prefix-component.pkg</pkg-ref>"$'\n'
+  PKGREF_DEFS+="  <pkg-ref id=\"com.raremusic.$pid\" version=\"0.2.0\">$prefix-component.pkg</pkg-ref>"$'\n'
 done
 
 bundle_readme="$RES_DIR/Rare-Bundle-README.txt"

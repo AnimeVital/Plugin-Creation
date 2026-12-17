@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
+#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -36,6 +37,7 @@ public:
             repaint();
         };
         addAndMakeVisible (themeBtn);
+        addAndMakeVisible (updateControl);
 
         newVinylBtn.setButtonText ("New Vinyl");
         newVinylBtn.onClick = [this] { proc.regenerateSeed(); repaint(); };
@@ -135,6 +137,7 @@ public:
     {
         auto top = getLocalBounds().removeFromTop (44);
         themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
+        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
 
         auto leftBottom = getLocalBounds().removeFromLeft (240).removeFromBottom (52).reduced (14, 10);
         newVinylBtn.setBounds (leftBottom.removeFromLeft (106));
@@ -166,6 +169,7 @@ private:
 
     RareVinylProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
+    rare::ui::UpdateControl updateControl { "rare-vinyl", JucePlugin_VersionString };
     juce::TextButton themeBtn, newVinylBtn;
     rare::ui::AutomatableButton noiseOnlyBtn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> noiseOnlyAtt;

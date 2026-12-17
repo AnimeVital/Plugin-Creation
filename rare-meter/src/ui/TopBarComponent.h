@@ -2,6 +2,7 @@
 
 #include "DesignTokens.h"
 #include "dsp/PlatformModel.h"
+#include <ui/RareUpdateChecker.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 #include <vector>
@@ -50,6 +51,7 @@ private:
     std::array<juce::TextButton, 5> layoutBtns;
     juce::TextButton themeBtn { "8-BIT" };
     juce::TextButton crtBtn { "CRT" };
+    UpdateControl updateControl { "rare-meter", JucePlugin_VersionString };
 
     // Row 2 controls: Platform preview buttons + Spotify mode selector
     juce::TextButton offBtn { "Off" };

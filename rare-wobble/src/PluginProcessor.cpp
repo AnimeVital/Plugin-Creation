@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
+#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -32,6 +33,7 @@ public:
             repaint();
         };
         addAndMakeVisible (themeBtn);
+        addAndMakeVisible (updateControl);
 
         for (auto* k : { &kDrift, &kWow, &kFlutter, &kRate, &kDepth, &kRand, &kSpread, &kMix, &kOutput })
             addAndMakeVisible (*k);
@@ -91,6 +93,7 @@ public:
     {
         auto top = getLocalBounds().removeFromTop (44);
         themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
+        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
 
         auto area = getLocalBounds().withTrimmedTop (240).reduced (14, 6);
         rare::ui::LabeledKnob* knobs[] = { &kDrift, &kWow, &kFlutter, &kRate, &kDepth, &kRand, &kSpread, &kMix, &kOutput };
@@ -104,6 +107,7 @@ private:
 
     RareWobbleProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
+    rare::ui::UpdateControl updateControl { "rare-wobble", JucePlugin_VersionString };
     juce::TextButton themeBtn;
     rare::ui::LabeledKnob kDrift, kWow, kFlutter, kRate, kDepth, kRand, kSpread, kMix, kOutput;
 };

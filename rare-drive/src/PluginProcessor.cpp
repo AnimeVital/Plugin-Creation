@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
+#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -29,6 +30,7 @@ public:
             repaint();
         };
         addAndMakeVisible (themeBtn);
+        addAndMakeVisible (updateControl);
 
         inSlider.setSliderStyle (juce::Slider::LinearVertical);
         inSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 64, 18);
@@ -124,6 +126,7 @@ public:
     {
         auto top = getLocalBounds().removeFromTop (44);
         themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
+        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
 
         inSlider.setBounds (16, 78, 84, getHeight() - 96);
         outSlider.setBounds (getWidth() - 100, 78, 84, getHeight() - 96);
@@ -142,6 +145,7 @@ private:
 
     RareDriveProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
+    rare::ui::UpdateControl updateControl { "rare-drive", JucePlugin_VersionString };
     juce::TextButton themeBtn;
     rare::ui::AutomatableSlider inSlider, outSlider;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inAtt, outAtt;

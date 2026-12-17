@@ -89,7 +89,7 @@ foreach ($p in $Plugins) {
 [Setup]
 AppId={{raremusic-$($p.Id)}}
 AppName=$($p.Name)
-AppVersion=0.1.0
+AppVersion=0.2.0
 AppPublisher=Rare Music / 8 Bit Engineering
 AppPublisherURL=https://raremusic.net
 DefaultDirName={autopf64}\Rare Music
@@ -118,6 +118,30 @@ Name: "{group}\Uninstall $($p.Name)"; Filename: "{uninstallexe}"
 
 [Run]
 Filename: "{app}\$($p.Prefix)-README.txt"; Description: "View README.txt"; Flags: postinstall shellexec skipifsilent unchecked
+
+[Code]
+procedure RemoveLegacyPluginFile(const FilePath: String);
+begin
+  if FileExists(FilePath) and (not DirExists(FilePath)) then
+    DeleteFile(FilePath);
+end;
+
+procedure RemoveExistingClap(const ClapPath: String);
+begin
+  if FileExists(ClapPath) and (not DirExists(ClapPath)) then
+    DeleteFile(ClapPath)
+  else if DirExists(ClapPath) then
+    DelTree(ClapPath, True, True, True);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+  begin
+    RemoveLegacyPluginFile(ExpandConstant('{commoncf64}\VST3\$($p.Name).vst3'));
+    RemoveExistingClap(ExpandConstant('{commoncf64}\CLAP\$($p.Name).clap'));
+  end;
+end;
 "@
     Set-Content -Path $issPath -Value $iss -Encoding UTF8
     Write-Host "Building $($p.Prefix)-Setup.exe..."
@@ -132,6 +156,7 @@ Write-PluginReadme $bundleReadme "Rare Music Plugin Bundle (All 9 Plugins)" "Inc
 $compLines = @()
 $fileLines = @()
 $iconLines = @()
+$cleanupLines = @()
 
 foreach ($p in $Plugins) {
     $paths = Get-PluginPaths $p
@@ -140,6 +165,8 @@ foreach ($p in $Plugins) {
     $fileLines += "Source: `"$($paths.Clap)`"; DestDir: `"{commoncf64}\CLAP`"; Components: $($p.Id); Flags: ignoreversion"
     $fileLines += "Source: `"$($paths.Exe)`"; DestDir: `"{app}`"; Components: $($p.Id); Flags: ignoreversion"
     $iconLines += "Name: `"{group}\$($p.Name)`"; Filename: `"{app}\$($p.Name).exe`"; Components: $($p.Id)"
+    $cleanupLines += "    if WizardIsComponentSelected('$($p.Id)') then begin RemoveLegacyPluginFile(ExpandConstant('{commoncf64}\VST3\$($p.Name).vst3')); RemoveExistingClap(ExpandConstant('{commoncf64}\CLAP\$($p.Name).clap')); end;"
+
 }
 
 $bundleIssPath = Join-Path $WorkDir "Rare-Bundle.iss"
@@ -147,7 +174,7 @@ $bundleIss = @"
 [Setup]
 AppId={{raremusic-plugin-bundle}}
 AppName=Rare Music Plugin Bundle
-AppVersion=0.1.0
+AppVersion=0.2.0
 AppPublisher=Rare Music / 8 Bit Engineering
 AppPublisherURL=https://raremusic.net
 DefaultDirName={autopf64}\Rare Music
@@ -181,6 +208,29 @@ Name: "{group}\Uninstall Rare Music Plugin Bundle"; Filename: "{uninstallexe}"
 
 [Run]
 Filename: "{app}\Rare-Bundle-README.txt"; Description: "View README.txt"; Flags: postinstall shellexec skipifsilent unchecked
+
+[Code]
+procedure RemoveLegacyPluginFile(const FilePath: String);
+begin
+  if FileExists(FilePath) and (not DirExists(FilePath)) then
+    DeleteFile(FilePath);
+end;
+
+procedure RemoveExistingClap(const ClapPath: String);
+begin
+  if FileExists(ClapPath) and (not DirExists(ClapPath)) then
+    DeleteFile(ClapPath)
+  else if DirExists(ClapPath) then
+    DelTree(ClapPath, True, True, True);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+  begin
+$($cleanupLines -join "`n")
+  end;
+end;
 "@
 Set-Content -Path $bundleIssPath -Value $bundleIss -Encoding UTF8
 Write-Host "Building Rare-Bundle-Setup.exe..."

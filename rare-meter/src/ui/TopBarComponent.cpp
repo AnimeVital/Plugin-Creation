@@ -32,6 +32,7 @@ TopBarComponent::TopBarComponent()
             onThemeChanged (currentTheme, crtGlow);
     };
     addAndMakeVisible (themeBtn);
+    addAndMakeVisible (updateControl);
 
     crtBtn.setClickingTogglesState (true);
     crtBtn.setToggleState (true, juce::dontSendNotification);
@@ -160,7 +161,9 @@ void TopBarComponent::resized()
         row1.removeFromRight (4);
     }
     themeBtn.setBounds (row1.removeFromRight (112));
-    row1.removeFromRight (12);
+    row1.removeFromRight (6);
+    updateControl.setBounds (row1.removeFromRight (170));
+    row1.removeFromRight (8);
 
     const int presetW = 68;
     const int totalPresetsW = 5 * presetW + 16;

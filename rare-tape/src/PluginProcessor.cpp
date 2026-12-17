@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
+#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -31,6 +32,7 @@ public:
             repaint();
         };
         addAndMakeVisible (themeBtn);
+        addAndMakeVisible (updateControl);
 
         machineBox.addItemList ({ "Studio 15", "Studio 30", "Cassette", "Worn" }, 1);
         addAndMakeVisible (machineBox);
@@ -121,6 +123,7 @@ public:
     {
         auto top = getLocalBounds().removeFromTop (44);
         themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
+        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
 
         auto bar = getLocalBounds().withTrimmedTop (50).removeFromTop (36).reduced (16, 4);
         machineBox.setBounds (bar.removeFromLeft (150));
@@ -148,6 +151,7 @@ private:
 
     RareTapeProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
+    rare::ui::UpdateControl updateControl { "rare-tape", JucePlugin_VersionString };
     juce::TextButton themeBtn;
     juce::ComboBox machineBox, speedBox, osBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> machineAtt, speedAtt, osAtt;

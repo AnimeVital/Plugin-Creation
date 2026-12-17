@@ -4,7 +4,7 @@ if(APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS deployment version")
 endif()
 
-project(RareMeter VERSION 0.1.0 LANGUAGES C CXX)
+project(RareMeter VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -131,6 +131,7 @@ target_sources(RareMeter
 target_include_directories(RareMeter
     PUBLIC
         src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../rare-common
 )
 
 target_compile_definitions(RareMeter

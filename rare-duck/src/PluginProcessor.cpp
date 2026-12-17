@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
+#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -31,6 +32,7 @@ public:
             repaint();
         };
         addAndMakeVisible (themeBtn);
+        addAndMakeVisible (updateControl);
 
         modeBox.addItemList ({ "Sync", "Sidechain", "Detect" }, 1);
         addAndMakeVisible (modeBox);
@@ -130,6 +132,7 @@ public:
     {
         auto top = getLocalBounds().removeFromTop (44);
         themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
+        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
 
         auto bar = getLocalBounds().withTrimmedTop (50).removeFromTop (36).reduced (16, 4);
         modeBox.setBounds (bar.removeFromLeft (130));
@@ -150,6 +153,7 @@ private:
 
     RareDuckProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
+    rare::ui::UpdateControl updateControl { "rare-duck", JucePlugin_VersionString };
     juce::TextButton themeBtn;
     juce::ComboBox modeBox, curveBox, lenBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAtt, curveAtt, lenAtt;
