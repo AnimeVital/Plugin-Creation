@@ -1,6 +1,5 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
-#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -9,40 +8,37 @@ class RareCrunchEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit RareCrunchEditor (RareCrunchProcessor& p)
         : juce::AudioProcessorEditor (&p), proc (p),
-          kBits (p.apvts, "bits", "BITS", this),
-          kRate (p.apvts, "rate", "RATE Hz", this),
-          kDither (p.apvts, "dither", "DITHER", this, true),
-          kJitter (p.apvts, "jitter", "JITTER", this, true),
-          kPre (p.apvts, "preFilter", "PRE LP", this),
-          kPost (p.apvts, "postFilter", "POST LP", this, true),
-          kDrive (p.apvts, "drive", "DRIVE", this),
-          kMix (p.apvts, "mix", "MIX", this, true),
-          kOutput (p.apvts, "output", "OUTPUT", this)
+          header ("RM-04", "RARE CRUNCH", "rare-crunch", JucePlugin_VersionString, rare::ui::BrandPalette::accentCrunch),
+          kBits (p.apvts, "bits", "BITS", this, rare::ui::BrandPalette::accentCrunch),
+          kRate (p.apvts, "rate", "RATE Hz", this, rare::ui::BrandPalette::accentCrunch),
+          kDither (p.apvts, "dither", "DITHER", this, rare::ui::BrandPalette::purple),
+          kJitter (p.apvts, "jitter", "JITTER", this, rare::ui::BrandPalette::purple),
+          kPre (p.apvts, "preFilter", "PRE LP", this, rare::ui::BrandPalette::accentCrunch),
+          kPost (p.apvts, "postFilter", "POST LP", this, rare::ui::BrandPalette::purple),
+          kDrive (p.apvts, "drive", "DRIVE", this, rare::ui::BrandPalette::accentCrunch),
+          kMix (p.apvts, "mix", "MIX", this, rare::ui::BrandPalette::purple),
+          kOutput (p.apvts, "output", "OUTPUT", this, rare::ui::BrandPalette::cream)
     {
         setLookAndFeel (&lnf);
-        lnf.setTheme (proc.themeId.load() == 1 ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
+        lnf.setAccent (rare::ui::BrandPalette::accentCrunch);
+        lnf.setShell (header.getShell());
 
-        themeBtn.setClickingTogglesState (true);
-        themeBtn.setToggleState (lnf.isEightBit(), juce::dontSendNotification);
-        themeBtn.setButtonText (lnf.isEightBit() ? "8-BIT" : "MODERN");
-        themeBtn.onClick = [this] {
-            const bool bit = themeBtn.getToggleState();
-            lnf.setTheme (bit ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
-            proc.themeId.store (bit ? 1 : 0);
-            themeBtn.setButtonText (bit ? "8-BIT" : "MODERN");
+        header.onShellChanged = [this] (rare::ui::ShellStyle s) {
+            lnf.setShell (s);
+            applyShellToKnobs (s);
             repaint();
         };
-        addAndMakeVisible (themeBtn);
-        addAndMakeVisible (updateControl);
+        addAndMakeVisible (header);
 
         convBox.addItemList ({ "Clean", "Old Sampler", "Console" }, 1);
         addAndMakeVisible (convBox);
         convAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "converter", convBox);
 
-        for (auto* k : { &kBits, &kRate, &kDither, &kJitter, &kPre, &kPost, &kDrive, &kMix, &kOutput })
+        for (auto* k : getKnobs())
             addAndMakeVisible (*k);
 
-        setSize (760, 450);
+        applyShellToKnobs (header.getShell());
+        setSize (780, 465);
         startTimerHz (30);
     }
 
@@ -50,81 +46,109 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (rare::ui::BrandPalette::bg);
-        const bool is8 = lnf.isEightBit();
+        const auto accent = rare::ui::BrandPalette::accentCrunch;
+        rare::ui::RackGraphics::drawRackChassis (g, getLocalBounds(), header.getShell(), accent);
 
-        auto header = getLocalBounds().removeFromTop (44);
-        g.setColour (rare::ui::BrandPalette::ink);
-        g.fillRect (header);
-        g.setColour (rare::ui::BrandPalette::purple);
-        g.fillRect (14, 11, 52, 22);
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.drawText ("RARE", 14, 11, 52, 22, juce::Justification::centred);
-        g.setFont (lnf.makeFont (16.0f, true));
-        g.drawText ("RARE CRUNCH", 76, 10, 220, 24, juce::Justification::centredLeft);
+        auto scope = getLocalBounds().withTrimmedTop (94).removeFromTop (162).reduced (18, 4);
+        rare::ui::RackGraphics::drawOledBezel (g, scope, accent, true);
+        auto inner = scope.reduced (10, 8);
 
-        auto scope = getLocalBounds().withTrimmedTop (90).removeFromTop (155).reduced (16, 4);
-        g.setColour (rare::ui::BrandPalette::ink);
-        if (is8) { g.fillRect (scope); g.setColour (rare::ui::BrandPalette::cream); g.drawRect (scope, 2); }
-        else { g.fillRoundedRectangle (scope.toFloat(), 8.0f); g.setColour (rare::ui::BrandPalette::border); g.drawRoundedRectangle (scope.toFloat(), 8.0f, 1.0f); }
+        // Retro 8-bit pixel grid inside OLED
+        g.setColour (accent.withAlpha (0.12f));
+        g.drawHorizontalLine (inner.getCentreY(), static_cast<float> (inner.getX()), static_cast<float> (inner.getRight()));
+        for (int i = 1; i < 8; ++i)
+            g.drawVerticalLine (inner.getX() + (inner.getWidth() * i) / 8, static_cast<float> (inner.getY()), static_cast<float> (inner.getBottom()));
 
-        const float midY = scope.getCentreY() * 1.0f;
-        const float ampY = scope.getHeight() * 0.42f;
-        const float dx = static_cast<float> (scope.getWidth() - 12) / 128.0f;
+        // Staircase bit-crushing oscilloscope
+        const float bits = proc.apvts.getRawParameterValue ("bits")->load();
+        const float rate = proc.apvts.getRawParameterValue ("rate")->load();
+        const float waveW = static_cast<float> (inner.getWidth() - 74);
+        const float midY = inner.getCentreY() * 1.0f;
+        const float ampY = inner.getHeight() * 0.42f;
+        const int stride = std::max (2, static_cast<int> (std::round (48000.0f / std::max (2000.0f, rate))));
+        const float dx = waveW / 128.0f;
 
-        if (is8)
+        for (int i = 0; i < 128; i += stride)
         {
-            for (int i = 0; i < 128; i += 2)
-            {
-                const float v = std::clamp (proc.scopeSamples[static_cast<size_t> (i)].load (std::memory_order_relaxed), -1.0f, 1.0f);
-                const float y = midY - v * ampY;
-                g.setColour (rare::ui::BrandPalette::purple);
-                g.fillRect (scope.getX() + 6.0f + i * dx, std::min (midY, y), dx * 1.8f, std::abs (y - midY));
-                g.setColour (rare::ui::BrandPalette::yellow);
-                g.fillRect (scope.getX() + 6.0f + i * dx, y - 2.0f, dx * 2.0f, 4.0f);
-            }
+            const float v = std::clamp (proc.scopeSamples[static_cast<size_t> (i)].load (std::memory_order_relaxed), -1.0f, 1.0f);
+            const float y = midY - v * ampY;
+            const float bw = std::max (3.0f, dx * static_cast<float> (stride) - 1.0f);
+            g.setColour (accent.withAlpha (0.28f));
+            g.fillRect (inner.getX() + i * dx, std::min (midY, y), bw, std::abs (y - midY));
+            g.setColour (accent);
+            g.fillRect (inner.getX() + i * dx, y - 2.0f, bw, 4.0f);
         }
-        else
-        {
-            juce::Path p;
-            for (int i = 0; i < 128; ++i)
-            {
-                const float v = std::clamp (proc.scopeSamples[static_cast<size_t> (i)].load (std::memory_order_relaxed), -1.0f, 1.0f);
-                const float x = scope.getX() + 6.0f + i * dx;
-                const float y = midY - v * ampY;
-                if (i == 0) p.startNewSubPath (x, y);
-                else p.lineTo (x, y);
-            }
-            g.setColour (rare::ui::BrandPalette::cream);
-            g.strokePath (p, juce::PathStrokeType (2.0f));
-        }
+
+        // Pixel chomp sprite reacting to bit depth (chomps wider as Bits drops)
+        const float crunchAmt = std::clamp ((16.0f - bits) / 15.0f, 0.0f, 1.0f);
+        const bool mouthOpen = (crunchAmt > 0.15f) && (std::sin (animPhase * (1.0f + crunchAmt * 2.5f)) > -0.15f);
+        static const char* kChompOpen[8] = {
+            "..GGGG..",
+            ".GGGGGG.",
+            "GGEGG...",
+            "GGGG....",
+            "GGGG....",
+            "GGGGG...",
+            ".GGGGGG.",
+            "..GGGG.."
+        };
+        static const char* kChompClosed[8] = {
+            "..GGGG..",
+            ".GGGGGG.",
+            "GGEGGGGG",
+            "GGGGGGGG",
+            "GGGGGGGG",
+            "GGGGGGGG",
+            ".GGGGGG.",
+            "..GGGG.."
+        };
+        rare::ui::RackGraphics::drawPixelSprite (
+            g, static_cast<float> (inner.getRight() - 56), static_cast<float> (inner.getCentreY() - 22), 5.5f,
+            mouthOpen ? kChompOpen : kChompClosed, 8, 8, [&] (char ch) -> juce::Colour {
+                if (ch == 'G') return accent;
+                if (ch == 'E') return rare::ui::BrandPalette::oledBg;
+                return juce::Colours::transparentBlack;
+            });
+
+        g.setColour (accent);
+        g.setFont (lnf.makeFont (10.5f, true));
+        g.drawText (juce::String (bits, 1) + " BIT  |  " + juce::String (static_cast<int> (rate)) + " Hz",
+                    inner.getX() + 4, inner.getY() + 2, 220, 14, juce::Justification::centredLeft);
     }
 
     void resized() override
     {
-        auto top = getLocalBounds().removeFromTop (44);
-        themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
-        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
-        convBox.setBounds (getLocalBounds().withTrimmedTop (50).removeFromTop (34).reduced (16, 4).removeFromLeft (180));
+        header.setBounds (getLocalBounds().removeFromTop (48));
+        convBox.setBounds (getLocalBounds().withTrimmedTop (54).removeFromTop (34).reduced (18, 4).removeFromLeft (180));
 
-        auto area = getLocalBounds().withTrimmedTop (254).reduced (14, 6);
-        rare::ui::LabeledKnob* knobs[] = { &kBits, &kRate, &kDither, &kJitter, &kPre, &kPost, &kDrive, &kMix, &kOutput };
+        auto area = getLocalBounds().withTrimmedTop (266).withTrimmedBottom (16).reduced (16, 6);
+        auto knobs = getKnobs();
         const int kw = area.getWidth() / 9;
         for (int i = 0; i < 9; ++i)
-            knobs[i]->setBounds (area.getX() + i * kw, area.getY(), kw - 2, 165);
+            knobs[static_cast<size_t> (i)]->setBounds (area.getX() + i * kw, area.getY(), kw - 2, 165);
     }
 
 private:
-    void timerCallback() override { repaint(); }
+    std::array<rare::ui::LabeledKnob*, 9> getKnobs()
+    {
+        return { &kBits, &kRate, &kDither, &kJitter, &kPre, &kPost, &kDrive, &kMix, &kOutput };
+    }
+
+    void applyShellToKnobs (rare::ui::ShellStyle s)
+    {
+        for (auto* k : getKnobs())
+            k->applyShell (s);
+    }
+
+    void timerCallback() override { animPhase += 0.14f; repaint(); }
 
     RareCrunchProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
-    rare::ui::UpdateControl updateControl { "rare-crunch", JucePlugin_VersionString };
-    juce::TextButton themeBtn;
+    rare::ui::RackHeaderBar header;
     juce::ComboBox convBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> convAtt;
     rare::ui::LabeledKnob kBits, kRate, kDither, kJitter, kPre, kPost, kDrive, kMix, kOutput;
+    float animPhase = 0.0f;
 };
 } // namespace
 

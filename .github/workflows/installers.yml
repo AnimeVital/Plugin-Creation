@@ -63,7 +63,7 @@ jobs:
           - os: windows-latest
             os_tag: Windows
             batch: batch1
-            targets: "RareVinyl_VST3 RareVinyl_CLAP RareVinyl_Standalone RareTape_VST3 RareTape_CLAP RareTape_Standalone RareCrunch_VST3 RareCrunch_CLAP RareCrunch_Standalone RareStop_VST3 RareStop_CLAP RareStop_Standalone"
+            targets: "RareVinyl_VST3 RareVinyl_CLAP RareVinyl_Standalone RareTape_VST3 RareTape_CLAP RareTape_Standalone RareCrunch_VST3 RareCrunch_CLAP RareCrunch_Standalone RareStop_VST3 RareStop_CLAP RareStop_Standalone RareUpdater"
           - os: windows-latest
             os_tag: Windows
             batch: batch2
@@ -71,7 +71,7 @@ jobs:
           - os: macos-15
             os_tag: macOS
             batch: batch1
-            targets: "RareVinyl_VST3 RareVinyl_AU RareVinyl_CLAP RareVinyl_Standalone RareTape_VST3 RareTape_AU RareTape_CLAP RareTape_Standalone RareCrunch_VST3 RareCrunch_AU RareCrunch_CLAP RareCrunch_Standalone RareStop_VST3 RareStop_AU RareStop_CLAP RareStop_Standalone"
+            targets: "RareVinyl_VST3 RareVinyl_AU RareVinyl_CLAP RareVinyl_Standalone RareTape_VST3 RareTape_AU RareTape_CLAP RareTape_Standalone RareCrunch_VST3 RareCrunch_AU RareCrunch_CLAP RareCrunch_Standalone RareStop_VST3 RareStop_AU RareStop_CLAP RareStop_Standalone RareUpdater"
           - os: macos-15
             os_tag: macOS
             batch: batch2
@@ -105,8 +105,8 @@ jobs:
           find build-suite -maxdepth 5 -name "*.vst3" -exec cp -R {} artifacts/VST3/ \;
           find build-suite -maxdepth 5 -name "*.clap" -exec cp -R {} artifacts/CLAP/ \;
           find build-suite -maxdepth 5 -name "*.component" -exec cp -R {} artifacts/AU/ \;
-          find build-suite -maxdepth 5 \( -path "*/Standalone/Rare *" \) -exec cp -R {} artifacts/Standalone/ \;
-          ls -la artifacts/VST3 artifacts/CLAP
+          find build-suite -maxdepth 5 \( -path "*/Standalone/Rare *" -o -name "Rare Updater.exe" -o -name "Rare Updater.app" \) -exec cp -R {} artifacts/Standalone/ \;
+          ls -la artifacts/VST3 artifacts/CLAP artifacts/Standalone
 
       - uses: actions/upload-artifact@v4
         with:

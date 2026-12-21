@@ -1,6 +1,5 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
-#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -9,25 +8,20 @@ class RareEqEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit RareEqEditor (RareEqProcessor& p)
         : juce::AudioProcessorEditor (&p), proc (p),
-          kOut (p.apvts, "output", "OUT dB", this),
-          kScale (p.apvts, "scale", "SCALE %", this, true),
-          updateControl ("rare-eq", JucePlugin_VersionString)
+          header ("RM-08", "RARE EQ", "rare-eq", JucePlugin_VersionString, rare::ui::BrandPalette::accentEq),
+          kOut (p.apvts, "output", "OUT dB", this, rare::ui::BrandPalette::cream),
+          kScale (p.apvts, "scale", "SCALE %", this, rare::ui::BrandPalette::accentEq)
     {
         setLookAndFeel (&lnf);
-        lnf.setTheme (proc.themeId.load() == 1 ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
+        lnf.setAccent (rare::ui::BrandPalette::accentEq);
+        lnf.setShell (header.getShell());
 
-        themeBtn.setClickingTogglesState (true);
-        themeBtn.setToggleState (lnf.isEightBit(), juce::dontSendNotification);
-        themeBtn.setButtonText (lnf.isEightBit() ? "8-BIT" : "MODERN");
-        themeBtn.onClick = [this] {
-            const bool bit = themeBtn.getToggleState();
-            lnf.setTheme (bit ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
-            proc.themeId.store (bit ? 1 : 0);
-            themeBtn.setButtonText (bit ? "8-BIT" : "MODERN");
+        header.onShellChanged = [this] (rare::ui::ShellStyle s) {
+            lnf.setShell (s);
+            applyShellToKnobs (s);
             repaint();
         };
-        addAndMakeVisible (themeBtn);
-        addAndMakeVisible (updateControl);
+        addAndMakeVisible (header);
 
         for (int i = 0; i < RareEqProcessor::kNumBands; ++i)
             bandSelector.addItem ("Band " + juce::String (i + 1), i + 1);
@@ -49,7 +43,7 @@ public:
         addAndMakeVisible (kScale);
 
         selectBand (0);
-        setSize (880, 480);
+        setSize (900, 495);
         startTimerHz (30);
     }
 
@@ -65,9 +59,9 @@ public:
         selectedBand = std::clamp (idx, 0, RareEqProcessor::kNumBands - 1);
         const auto prefix = "b" + juce::String (selectedBand + 1) + "_";
 
-        freqKnob = std::make_unique<rare::ui::LabeledKnob> (proc.apvts, prefix + "freq", "FREQ Hz", this);
-        gainKnob = std::make_unique<rare::ui::LabeledKnob> (proc.apvts, prefix + "gain", "GAIN dB", this);
-        qKnob = std::make_unique<rare::ui::LabeledKnob> (proc.apvts, prefix + "q", "Q", this, true);
+        freqKnob = std::make_unique<rare::ui::LabeledKnob> (proc.apvts, prefix + "freq", "FREQ Hz", this, rare::ui::BrandPalette::accentEq);
+        gainKnob = std::make_unique<rare::ui::LabeledKnob> (proc.apvts, prefix + "gain", "GAIN dB", this, rare::ui::BrandPalette::yellow);
+        qKnob = std::make_unique<rare::ui::LabeledKnob> (proc.apvts, prefix + "q", "Q", this, rare::ui::BrandPalette::accentEq);
         addAndMakeVisible (*freqKnob);
         addAndMakeVisible (*gainKnob);
         addAndMakeVisible (*qKnob);
@@ -76,6 +70,7 @@ public:
         placeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, prefix + "place", placeBox);
         activeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, prefix + "active", activeBtn);
 
+        applyShellToKnobs (header.getShell());
         resized();
         repaint();
     }
@@ -339,63 +334,47 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (rare::ui::BrandPalette::bg);
-        const bool is8 = lnf.isEightBit();
-
-        auto header = getLocalBounds().removeFromTop (44);
-        g.setColour (rare::ui::BrandPalette::ink);
-        g.fillRect (header);
-        g.setColour (rare::ui::BrandPalette::purple);
-        g.fillRect (14, 11, 52, 22);
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.drawText ("RARE", 14, 11, 52, 22, juce::Justification::centred);
-        g.setFont (lnf.makeFont (16.0f, true));
-        g.drawText ("RARE EQ", 76, 10, 200, 24, juce::Justification::centredLeft);
+        const auto accent = rare::ui::BrandPalette::accentEq;
+        const auto sp = rare::ui::ShellPalette::forShell (header.getShell());
+        rare::ui::RackGraphics::drawRackChassis (g, getLocalBounds(), header.getShell(), accent);
 
         auto canvas = getCanvasRect();
-        g.setColour (rare::ui::BrandPalette::ink);
-        if (is8) { g.fillRect (canvas); g.setColour (rare::ui::BrandPalette::cream); g.drawRect (canvas, 2); }
-        else { g.fillRoundedRectangle (canvas.toFloat(), 8.0f); g.setColour (rare::ui::BrandPalette::border); g.drawRoundedRectangle (canvas.toFloat(), 8.0f, 1.0f); }
+        rare::ui::RackGraphics::drawOledBezel (g, canvas, accent, true);
 
         // Grid
-        g.setColour (rare::ui::BrandPalette::border.withAlpha (0.65f));
+        g.setColour (accent.withAlpha (0.16f));
         for (double f : { 50.0, 100.0, 250.0, 1000.0, 4000.0, 10000.0 })
         {
             const float x = freqToX (f, canvas);
-            g.drawVerticalLine (static_cast<int> (x), static_cast<float> (canvas.getY() + 4), static_cast<float> (canvas.getBottom() - 4));
+            g.drawVerticalLine (static_cast<int> (x), static_cast<float> (canvas.getY() + 6), static_cast<float> (canvas.getBottom() - 6));
         }
-        g.drawHorizontalLine (canvas.getCentreY(), static_cast<float> (canvas.getX() + 4), static_cast<float> (canvas.getRight() - 4));
+        g.drawHorizontalLine (canvas.getCentreY(), static_cast<float> (canvas.getX() + 6), static_cast<float> (canvas.getRight() - 6));
 
         // Live spectrum background
-        g.setColour (rare::ui::BrandPalette::purple.withAlpha (0.24f));
+        g.setColour (accent.withAlpha (0.28f));
         const float bw = static_cast<float> (canvas.getWidth() - 12) / 64.0f;
         for (int i = 0; i < 64; ++i)
         {
             const float mag = std::clamp (proc.spectrumBins[static_cast<size_t> (i)].load (std::memory_order_relaxed), 0.0f, 1.0f);
             const float bh = mag * (canvas.getHeight() - 16.0f);
-            g.fillRect (canvas.getX() + 6.0f + i * bw, canvas.getBottom() - 6.0f - bh, bw - (is8 ? 2.0f : 0.5f), bh);
+            g.fillRect (canvas.getX() + 6.0f + i * bw, canvas.getBottom() - 6.0f - bh, bw - 0.5f, bh);
         }
 
         // Combined EQ response curve
-        const int steps = is8 ? 48 : 180;
         juce::Path curve;
-        float prevY = static_cast<float> (canvas.getCentreY());
-        for (int i = 0; i <= steps; ++i)
+        for (int i = 0; i <= 180; ++i)
         {
-            const double t = static_cast<double> (i) / steps;
+            const double t = static_cast<double> (i) / 180.0;
             const double f = std::pow (10.0, std::log10 (20.0) + t * (std::log10 (20000.0) - std::log10 (20.0)));
             const float x = canvas.getX() + 6.0f + static_cast<float> (t) * (canvas.getWidth() - 12.0f);
             const float y = gainToY (static_cast<float> (proc.evaluateCombinedMagnitudeDb (f)), canvas);
             if (i == 0) curve.startNewSubPath (x, y);
-            else if (is8) { curve.lineTo (x, prevY); curve.lineTo (x, y); }
             else curve.lineTo (x, y);
-            prevY = y;
         }
         g.setColour (rare::ui::BrandPalette::cream);
-        g.strokePath (curve, juce::PathStrokeType (is8 ? 2.8f : 2.2f));
+        g.strokePath (curve, juce::PathStrokeType (2.2f));
 
-        // Draggable Rare nodes: yellow diamond (Modern) or pixel square (8-bit)
+        // Draggable Rare nodes: yellow diamond on OLED
         for (int i = 0; i < RareEqProcessor::kNumBands; ++i)
         {
             const auto pt = bandPoint (i, canvas);
@@ -405,31 +384,20 @@ public:
 
             if (hov)
             {
-                g.setColour (rare::ui::BrandPalette::yellow.withAlpha (0.22f));
-                if (is8) g.fillRect (pt.x - 10.0f, pt.y - 10.0f, 20.0f, 20.0f);
-                else g.fillEllipse (pt.x - 13.0f, pt.y - 13.0f, 26.0f, 26.0f);
+                g.setColour (accent.withAlpha (0.28f));
+                g.fillEllipse (pt.x - 13.0f, pt.y - 13.0f, 26.0f, 26.0f);
             }
 
-            g.setColour (sel ? rare::ui::BrandPalette::yellow : (act ? rare::ui::BrandPalette::cream : rare::ui::BrandPalette::muted));
-
-            if (is8)
-            {
-                const float sz = (sel || hov) ? 12.0f : 8.0f;
-                g.fillRect (pt.x - sz * 0.5f, pt.y - sz * 0.5f, sz, sz);
-                if (sel) { g.setColour (rare::ui::BrandPalette::purple); g.drawRect (pt.x - sz * 0.5f, pt.y - sz * 0.5f, sz, sz, 2.0f); }
-            }
-            else
-            {
-                const float r = (sel || hov) ? 9.0f : 6.5f;
-                juce::Path diamond;
-                diamond.startNewSubPath (pt.x, pt.y - r);
-                diamond.lineTo (pt.x + r, pt.y);
-                diamond.lineTo (pt.x, pt.y + r);
-                diamond.lineTo (pt.x - r, pt.y);
-                diamond.closeSubPath();
-                g.fillPath (diamond);
-                if (sel) { g.setColour (rare::ui::BrandPalette::purple); g.strokePath (diamond, juce::PathStrokeType (2.0f)); }
-            }
+            g.setColour (sel ? rare::ui::BrandPalette::yellow : (act ? accent : rare::ui::BrandPalette::muted));
+            const float r = (sel || hov) ? 9.0f : 6.5f;
+            juce::Path diamond;
+            diamond.startNewSubPath (pt.x, pt.y - r);
+            diamond.lineTo (pt.x + r, pt.y);
+            diamond.lineTo (pt.x, pt.y + r);
+            diamond.lineTo (pt.x - r, pt.y);
+            diamond.closeSubPath();
+            g.fillPath (diamond);
+            if (sel) { g.setColour (accent); g.strokePath (diamond, juce::PathStrokeType (2.0f)); }
 
             g.setColour (rare::ui::BrandPalette::bg);
             g.setFont (lnf.makeFont (9.0f, true));
@@ -448,31 +416,30 @@ public:
             const auto gStr = (db >= 0.0f ? "+" : "") + juce::String (db, 1) + " dB";
             const auto chipText = "B" + juce::String (inspectBand + 1) + "  " + fStr + "  " + gStr + "  Q " + juce::String (q, 2);
 
-            auto chip = juce::Rectangle<int> (canvas.getX() + 10, canvas.getY() + 8, 250, 22);
-            g.setColour (rare::ui::BrandPalette::bg.withAlpha (0.9f));
-            g.fillRect (chip);
-            g.setColour (rare::ui::BrandPalette::purple);
-            g.drawRect (chip, 1);
+            auto chip = juce::Rectangle<int> (canvas.getX() + 12, canvas.getY() + 10, 254, 22);
+            g.setColour (rare::ui::BrandPalette::oledBg.withAlpha (0.92f));
+            g.fillRoundedRectangle (chip.toFloat(), 4.0f);
+            g.setColour (accent);
+            g.drawRoundedRectangle (chip.toFloat(), 4.0f, 1.0f);
             g.setColour (rare::ui::BrandPalette::yellow);
             g.setFont (lnf.makeFont (10.5f, true));
             g.drawText (chipText, chip.reduced (6, 0), juce::Justification::centredLeft);
         }
 
         // Right inspector panel background
-        auto right = getLocalBounds().withTrimmedTop (52).removeFromRight (210).reduced (8, 8);
-        g.setColour (rare::ui::BrandPalette::ink);
-        if (is8) { g.fillRect (right); g.setColour (rare::ui::BrandPalette::cream); g.drawRect (right, 2); }
-        else { g.fillRoundedRectangle (right.toFloat(), 8.0f); g.setColour (rare::ui::BrandPalette::border); g.drawRoundedRectangle (right.toFloat(), 8.0f, 1.0f); }
+        auto right = getLocalBounds().withTrimmedTop (56).withTrimmedBottom (16).removeFromRight (214).reduced (8, 4);
+        g.setColour (sp.panelBg);
+        g.fillRoundedRectangle (right.toFloat(), 8.0f);
+        g.setColour (sp.panelBorder);
+        g.drawRoundedRectangle (right.toFloat(), 8.0f, 1.0f);
     }
 
     void resized() override
     {
-        auto top = getLocalBounds().removeFromTop (44);
-        themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
-        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
+        header.setBounds (getLocalBounds().removeFromTop (48));
 
         // Slim right-side inspector rail (original Rare placement)
-        auto right = getLocalBounds().withTrimmedTop (52).removeFromRight (210).reduced (16, 16);
+        auto right = getLocalBounds().withTrimmedTop (56).withTrimmedBottom (16).removeFromRight (214).reduced (16, 12);
         bandSelector.setBounds (right.removeFromTop (28));
         right.removeFromTop (6);
         activeBtn.setBounds (right.removeFromTop (26));
@@ -494,9 +461,18 @@ public:
     }
 
 private:
+    void applyShellToKnobs (rare::ui::ShellStyle s)
+    {
+        if (freqKnob) freqKnob->applyShell (s);
+        if (gainKnob) gainKnob->applyShell (s);
+        if (qKnob) qKnob->applyShell (s);
+        kOut.applyShell (s);
+        kScale.applyShell (s);
+    }
+
     juce::Rectangle<int> getCanvasRect() const
     {
-        return getLocalBounds().withTrimmedTop (52).withTrimmedRight (212).reduced (12, 8);
+        return getLocalBounds().withTrimmedTop (56).withTrimmedBottom (16).withTrimmedRight (216).reduced (14, 4);
     }
 
     static float freqToX (double freq, juce::Rectangle<int> c)
@@ -535,13 +511,13 @@ private:
 
     RareEqProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
-    juce::TextButton themeBtn, activeBtn;
+    rare::ui::RackHeaderBar header;
+    juce::TextButton activeBtn;
     juce::ComboBox bandSelector, typeBox, placeBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> typeAtt, placeAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> activeAtt;
     std::unique_ptr<rare::ui::LabeledKnob> freqKnob, gainKnob, qKnob;
     rare::ui::LabeledKnob kOut, kScale;
-    rare::ui::UpdateControl updateControl;
     int selectedBand = 0;
     int draggingBand = -1;
     int hoveredBand = -1;

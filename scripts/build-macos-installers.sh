@@ -52,6 +52,8 @@ OUTLINE_LINES=""
 CHOICE_DEFS=""
 PKGREF_DEFS=""
 
+UPDATER_APP="$ART_ROOT/rare-suite-macOS-batch1/Standalone/Rare Updater.app"
+
 for entry in "${PLUGINS[@]}"; do
   IFS='|' read -r pid prefix name src flat desc <<< "$entry"
   base="$ART_ROOT/$src"
@@ -86,12 +88,15 @@ for entry in "${PLUGINS[@]}"; do
   cp -R "$clap" "$payload/Library/Audio/Plug-Ins/CLAP/"
   cp -R "$au"   "$payload/Library/Audio/Plug-Ins/Components/"
   cp -R "$app"  "$payload/Applications/"
+  if [ -e "$UPDATER_APP" ]; then
+    cp -R "$UPDATER_APP" "$payload/Applications/"
+  fi
 
   comp_pkg="$COMP_DIR/$prefix-component.pkg"
   pkgbuild \
     --root "$payload" \
     --identifier "com.raremusic.$pid" \
-    --version "0.2.0" \
+    --version "0.3.0" \
     --install-location "/" \
     --min-os-version "12.0" \
     --compression latest \
@@ -114,7 +119,7 @@ for entry in "${PLUGINS[@]}"; do
   <choice id="choice_$pid" title="$name" description="$desc">
     <pkg-ref id="com.raremusic.$pid"/>
   </choice>
-  <pkg-ref id="com.raremusic.$pid" version="0.2.0">$prefix-component.pkg</pkg-ref>
+  <pkg-ref id="com.raremusic.$pid" version="0.3.0">$prefix-component.pkg</pkg-ref>
 </installer-gui-script>
 EOF
 
@@ -128,7 +133,7 @@ EOF
   CHOICE_DEFS+="  <choice id=\"choice_$pid\" title=\"$name\" description=\"$desc\" selected=\"true\">"$'\n'
   CHOICE_DEFS+="    <pkg-ref id=\"com.raremusic.$pid\"/>"$'\n'
   CHOICE_DEFS+="  </choice>"$'\n'
-  PKGREF_DEFS+="  <pkg-ref id=\"com.raremusic.$pid\" version=\"0.2.0\">$prefix-component.pkg</pkg-ref>"$'\n'
+  PKGREF_DEFS+="  <pkg-ref id=\"com.raremusic.$pid\" version=\"0.3.0\">$prefix-component.pkg</pkg-ref>"$'\n'
 done
 
 bundle_readme="$RES_DIR/Rare-Bundle-README.txt"

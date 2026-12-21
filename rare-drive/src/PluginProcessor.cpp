@@ -1,6 +1,5 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
-#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -9,41 +8,35 @@ class RareDriveEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit RareDriveEditor (RareDriveProcessor& p)
         : juce::AudioProcessorEditor (&p), proc (p),
+          header ("RM-07", "RARE DRIVE", "rare-drive", JucePlugin_VersionString, rare::ui::BrandPalette::accentDrive),
           inSlider (this, p.apvts.getParameter ("input")),
           outSlider (this, p.apvts.getParameter ("output")),
-          kAttack (p.apvts, "attack", "ATTACK µs", this),
-          kRelease (p.apvts, "release", "RELEASE ms", this, true),
-          kMix (p.apvts, "mix", "MIX %", this),
-          kScHpf (p.apvts, "scHpf", "SC HPF", this, true)
+          kAttack (p.apvts, "attack", "ATTACK µs", this, rare::ui::BrandPalette::accentDrive),
+          kRelease (p.apvts, "release", "RELEASE ms", this, rare::ui::BrandPalette::purple),
+          kMix (p.apvts, "mix", "MIX %", this, rare::ui::BrandPalette::accentDrive),
+          kScHpf (p.apvts, "scHpf", "SC HPF", this, rare::ui::BrandPalette::purple)
     {
         setLookAndFeel (&lnf);
-        lnf.setTheme (proc.themeId.load() == 1 ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
+        lnf.setAccent (rare::ui::BrandPalette::accentDrive);
+        lnf.setShell (header.getShell());
 
-        themeBtn.setClickingTogglesState (true);
-        themeBtn.setToggleState (lnf.isEightBit(), juce::dontSendNotification);
-        themeBtn.setButtonText (lnf.isEightBit() ? "8-BIT" : "MODERN");
-        themeBtn.onClick = [this] {
-            const bool bit = themeBtn.getToggleState();
-            lnf.setTheme (bit ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
-            proc.themeId.store (bit ? 1 : 0);
-            themeBtn.setButtonText (bit ? "8-BIT" : "MODERN");
+        header.onShellChanged = [this] (rare::ui::ShellStyle s) {
+            lnf.setShell (s);
+            applyShellToControls (s);
             repaint();
         };
-        addAndMakeVisible (themeBtn);
-        addAndMakeVisible (updateControl);
+        addAndMakeVisible (header);
 
         inSlider.setSliderStyle (juce::Slider::LinearVertical);
         inSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 64, 18);
-        inSlider.setColour (juce::Slider::trackColourId, rare::ui::BrandPalette::yellow);
-        inSlider.setColour (juce::Slider::textBoxTextColourId, rare::ui::BrandPalette::cream);
+        inSlider.setColour (juce::Slider::trackColourId, rare::ui::BrandPalette::accentDrive);
         inSlider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         addAndMakeVisible (inSlider);
         inAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "input", inSlider);
 
         outSlider.setSliderStyle (juce::Slider::LinearVertical);
         outSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 64, 18);
-        outSlider.setColour (juce::Slider::trackColourId, rare::ui::BrandPalette::cream);
-        outSlider.setColour (juce::Slider::textBoxTextColourId, rare::ui::BrandPalette::cream);
+        outSlider.setColour (juce::Slider::trackColourId, rare::ui::BrandPalette::yellow);
         outSlider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         addAndMakeVisible (outSlider);
         outAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "output", outSlider);
@@ -52,10 +45,11 @@ public:
         addAndMakeVisible (ratioBox);
         ratioAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "ratio", ratioBox);
 
-        for (auto* k : { &kAttack, &kRelease, &kMix, &kScHpf })
+        for (auto* k : getKnobs())
             addAndMakeVisible (*k);
 
-        setSize (760, 440);
+        applyShellToControls (header.getShell());
+        setSize (780, 460);
         startTimerHz (30);
     }
 
@@ -63,95 +57,140 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (rare::ui::BrandPalette::bg);
-        const bool is8 = lnf.isEightBit();
-
-        auto header = getLocalBounds().removeFromTop (44);
-        g.setColour (rare::ui::BrandPalette::ink);
-        g.fillRect (header);
-        g.setColour (rare::ui::BrandPalette::purple);
-        g.fillRect (14, 11, 52, 22);
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.drawText ("RARE", 14, 11, 52, 22, juce::Justification::centred);
-        g.setFont (lnf.makeFont (16.0f, true));
-        g.drawText ("RARE DRIVE", 76, 10, 220, 24, juce::Justification::centredLeft);
+        const auto accent = rare::ui::BrandPalette::accentDrive;
+        const auto sp = rare::ui::ShellPalette::forShell (header.getShell());
+        rare::ui::RackGraphics::drawRackChassis (g, getLocalBounds(), header.getShell(), accent);
 
         // Edge slider labels
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.setColour (rare::ui::BrandPalette::yellow);
-        g.drawText ("INPUT", 16, 56, 84, 18, juce::Justification::centred);
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.drawText ("OUTPUT", getWidth() - 100, 56, 84, 18, juce::Justification::centred);
+        g.setFont (lnf.makeFont (11.5f, true));
+        g.setColour (accent);
+        g.drawText ("INPUT", 18, 58, 84, 18, juce::Justification::centred);
+        g.setColour (sp.textPrimary);
+        g.drawText ("OUTPUT", getWidth() - 102, 58, 84, 18, juce::Justification::centred);
 
-        // Original Rare Horizontal GR Meter across center
-        auto meterBox = getLocalBounds().withTrimmedTop (64).withTrimmedLeft (112).withTrimmedRight (112).removeFromTop (105);
-        g.setColour (rare::ui::BrandPalette::ink);
-        if (is8) { g.fillRect (meterBox); g.setColour (rare::ui::BrandPalette::cream); g.drawRect (meterBox, 2); }
-        else { g.fillRoundedRectangle (meterBox.toFloat(), 8.0f); g.setColour (rare::ui::BrandPalette::border); g.drawRoundedRectangle (meterBox.toFloat(), 8.0f, 1.0f); }
+        // Recessed OLED Bay: Tube/clipper transfer curve + glowing pixel flame + GR meter
+        auto oled = getLocalBounds().withTrimmedTop (58).withTrimmedLeft (112).withTrimmedRight (112).removeFromTop (148);
+        rare::ui::RackGraphics::drawOledBezel (g, oled, accent, true);
+        auto inner = oled.reduced (12, 8);
 
+        const float inDb = proc.apvts.getRawParameterValue ("input")->load();
+        const float driveNorm = std::clamp ((inDb + 24.0f) / 60.0f, 0.0f, 1.0f);
         const float gr = std::clamp (proc.grDb.load (std::memory_order_relaxed), 0.0f, 20.0f);
-        const float pct = gr / 20.0f;
+        const float grPct = gr / 20.0f;
+
+        // Left half of OLED: Tube/Clipper Transfer Curve
+        auto curveBox = inner.withWidth (170).withTrimmedBottom (32);
+        g.setColour (accent.withAlpha (0.2f));
+        g.drawRect (curveBox, 1);
+        g.drawHorizontalLine (curveBox.getCentreY(), static_cast<float> (curveBox.getX()), static_cast<float> (curveBox.getRight()));
+        g.drawVerticalLine (curveBox.getCentreX(), static_cast<float> (curveBox.getY()), static_cast<float> (curveBox.getBottom()));
+
+        juce::Path curve;
+        const float k = 1.0f + driveNorm * 4.5f;
+        for (int i = 0; i <= 40; ++i)
+        {
+            const float xNorm = (static_cast<float> (i) / 40.0f) * 2.0f - 1.0f;
+            const float yNorm = std::tanh (xNorm * k + 0.14f * driveNorm * xNorm * xNorm);
+            const float px = curveBox.getX() + (xNorm * 0.5f + 0.5f) * curveBox.getWidth();
+            const float py = curveBox.getCentreY() - yNorm * (curveBox.getHeight() * 0.44f);
+            if (i == 0) curve.startNewSubPath (px, py);
+            else curve.lineTo (px, py);
+        }
+        g.setColour (accent);
+        g.strokePath (curve, juce::PathStrokeType (2.2f));
+
+        // Glowing 8-bit pixel flame sprite reacting to drive + GR
+        const bool tallFlame = (driveNorm > 0.45f || grPct > 0.25f) && (std::sin (animPhase * 2.8f) > -0.2f);
+        static const char* kFlameHi[9] = {
+            "...R....",
+            "..RRO...",
+            "..ROOR..",
+            ".ROYYOR.",
+            ".RYYYYR.",
+            "ROYYYYOR",
+            "ROYYYYOR",
+            ".RYYYYR.",
+            "..RRRR.."
+        };
+        static const char* kFlameLo[9] = {
+            "........",
+            "...R....",
+            "..ROR...",
+            ".ROYYR..",
+            ".RYYYYR.",
+            "ROYYYYOR",
+            "ROYYYYOR",
+            ".RYYYYR.",
+            "..RRRR.."
+        };
+        rare::ui::RackGraphics::drawPixelSprite (
+            g, static_cast<float> (inner.getRight() - 56), static_cast<float> (inner.getY() + 10), 5.0f,
+            tallFlame ? kFlameHi : kFlameLo, 9, 8, [&] (char ch) -> juce::Colour {
+                if (ch == 'R') return rare::ui::BrandPalette::accentStop;
+                if (ch == 'O') return accent;
+                if (ch == 'Y') return rare::ui::BrandPalette::yellow;
+                return juce::Colours::transparentBlack;
+            });
+
+        // GR readout + Horizontal GR bar at bottom of OLED
         g.setColour (rare::ui::BrandPalette::cream);
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.drawText ("GAIN REDUCTION: -" + juce::String (gr, 1) + " dB", meterBox.getX() + 12, meterBox.getY() + 8, 260, 18, juce::Justification::centredLeft);
+        g.setFont (lnf.makeFont (11.5f, true));
+        g.drawText ("GR: -" + juce::String (gr, 1) + " dB", curveBox.getRight() + 14, inner.getY() + 10, 170, 18, juce::Justification::centredLeft);
+        g.setColour (accent);
+        g.setFont (lnf.makeFont (10.5f, false));
+        g.drawText ("DRIVE HEAT: " + juce::String (static_cast<int> (std::round (driveNorm * 100.0f))) + "%",
+                    curveBox.getRight() + 14, inner.getY() + 32, 170, 16, juce::Justification::centredLeft);
 
-        auto bar = meterBox.reduced (14, 0).withTrimmedTop (36).removeFromTop (36);
-        g.setColour (rare::ui::BrandPalette::bg);
-        g.fillRect (bar);
-
-        if (is8)
-        {
-            const int segs = 20;
-            const float sw = static_cast<float> (bar.getWidth()) / segs;
-            const int active = static_cast<int> (std::round (pct * segs));
-            for (int i = 0; i < segs; ++i)
-            {
-                const int fromRight = segs - 1 - i;
-                g.setColour (fromRight < active ? (fromRight > 13 ? rare::ui::BrandPalette::yellow : rare::ui::BrandPalette::purple) : rare::ui::BrandPalette::border);
-                g.fillRect (bar.getX() + i * sw + 2.0f, bar.getY() + 4.0f, sw - 4.0f, bar.getHeight() - 8.0f);
-            }
-        }
-        else
-        {
-            const float fillW = bar.getWidth() * pct;
-            g.setColour (rare::ui::BrandPalette::purple);
-            g.fillRect (bar.getRight() - fillW, static_cast<float> (bar.getY() + 4), fillW, static_cast<float> (bar.getHeight() - 8));
-            g.setColour (rare::ui::BrandPalette::yellow);
-            g.fillRect (bar.getRight() - fillW - 2.0f, static_cast<float> (bar.getY() + 2), 3.0f, static_cast<float> (bar.getHeight() - 4));
-        }
+        auto grBar = inner.removeFromBottom (22).reduced (0, 3);
+        g.setColour (juce::Colour (0xFF1D1916));
+        g.fillRoundedRectangle (grBar.toFloat(), 3.0f);
+        const float fillW = grBar.getWidth() * grPct;
+        g.setColour (accent);
+        g.fillRoundedRectangle (grBar.getRight() - fillW, static_cast<float> (grBar.getY() + 2), fillW, static_cast<float> (grBar.getHeight() - 4), 2.0f);
     }
 
     void resized() override
     {
-        auto top = getLocalBounds().removeFromTop (44);
-        themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
-        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
+        header.setBounds (getLocalBounds().removeFromTop (48));
 
-        inSlider.setBounds (16, 78, 84, getHeight() - 96);
-        outSlider.setBounds (getWidth() - 100, 78, 84, getHeight() - 96);
+        inSlider.setBounds (18, 80, 84, getHeight() - 102);
+        outSlider.setBounds (getWidth() - 102, 80, 84, getHeight() - 102);
 
-        auto center = getLocalBounds().withTrimmedTop (182).withTrimmedLeft (112).withTrimmedRight (112);
-        ratioBox.setBounds (center.removeFromTop (36).reduced (4, 2));
-        center.removeFromTop (12);
-        rare::ui::LabeledKnob* knobs[] = { &kAttack, &kRelease, &kMix, &kScHpf };
+        auto center = getLocalBounds().withTrimmedTop (216).withTrimmedBottom (16).withTrimmedLeft (112).withTrimmedRight (112);
+        ratioBox.setBounds (center.removeFromTop (34).reduced (4, 2));
+        center.removeFromTop (10);
+        auto knobs = getKnobs();
         const int kw = center.getWidth() / 4;
         for (int i = 0; i < 4; ++i)
-            knobs[i]->setBounds (center.getX() + i * kw, center.getY(), kw - 4, 165);
+            knobs[static_cast<size_t> (i)]->setBounds (center.getX() + i * kw, center.getY(), kw - 4, 165);
     }
 
 private:
-    void timerCallback() override { repaint(); }
+    std::array<rare::ui::LabeledKnob*, 4> getKnobs()
+    {
+        return { &kAttack, &kRelease, &kMix, &kScHpf };
+    }
+
+    void applyShellToControls (rare::ui::ShellStyle s)
+    {
+        const auto sp = rare::ui::ShellPalette::forShell (s);
+        inSlider.setColour (juce::Slider::textBoxTextColourId, sp.textPrimary);
+        outSlider.setColour (juce::Slider::textBoxTextColourId, sp.textPrimary);
+        for (auto* k : getKnobs())
+            k->applyShell (s);
+    }
+
+    void timerCallback() override { animPhase += 0.14f; repaint(); }
 
     RareDriveProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
-    rare::ui::UpdateControl updateControl { "rare-drive", JucePlugin_VersionString };
-    juce::TextButton themeBtn;
+    rare::ui::RackHeaderBar header;
     rare::ui::AutomatableSlider inSlider, outSlider;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inAtt, outAtt;
     juce::ComboBox ratioBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> ratioAtt;
     rare::ui::LabeledKnob kAttack, kRelease, kMix, kScHpf;
+    float animPhase = 0.0f;
 };
 } // namespace
 

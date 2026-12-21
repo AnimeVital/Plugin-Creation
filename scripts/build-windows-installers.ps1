@@ -72,6 +72,11 @@ If blocked, click More info > Run anyway, or allow it in Windows Security > Prot
     Set-Content -Path $path -Value $text -Encoding UTF8
 }
 
+# Locate standalone Rare Updater.exe (bundled from batch1)
+$UpdaterExe = Join-Path (Join-Path (Join-Path $ArtifactsRoot "rare-suite-Windows-batch1") "Standalone") "Rare Updater.exe"
+$HasUpdater = Test-Path $UpdaterExe
+if ($HasUpdater) { Write-Host "Bundling Rare Updater: $UpdaterExe" }
+
 # 1. Build per-plugin installers
 foreach ($p in $Plugins) {
     $paths = Get-PluginPaths $p
@@ -84,12 +89,15 @@ foreach ($p in $Plugins) {
     $readmePath = Join-Path $WorkDir "$($p.Prefix)-README.txt"
     Write-PluginReadme $readmePath $p.Name $p.Desc
 
+    $updaterFileLine = if ($HasUpdater) { "Source: `"$UpdaterExe`"; DestDir: `"{app}`"; Flags: ignoreversion" } else { "" }
+    $updaterIconLine = if ($HasUpdater) { "Name: `"{group}\Rare Updater`"; Filename: `"{app}\Rare Updater.exe`"" } else { "" }
+
     $issPath = Join-Path $WorkDir "$($p.Prefix).iss"
     $iss = @"
 [Setup]
 AppId={{raremusic-$($p.Id)}}
 AppName=$($p.Name)
-AppVersion=0.2.0
+AppVersion=0.3.0
 AppPublisher=Rare Music / 8 Bit Engineering
 AppPublisherURL=https://raremusic.net
 DefaultDirName={autopf64}\Rare Music
@@ -110,10 +118,12 @@ InfoAfterFile=$readmePath
 Source: "$($paths.Vst3)\*"; DestDir: "{commoncf64}\VST3\$($p.Name).vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "$($paths.Clap)"; DestDir: "{commoncf64}\CLAP"; Flags: ignoreversion
 Source: "$($paths.Exe)"; DestDir: "{app}"; Flags: ignoreversion
+$updaterFileLine
 Source: "$readmePath"; DestDir: "{app}"; DestName: "$($p.Prefix)-README.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\$($p.Name)"; Filename: "{app}\$($p.Name).exe"
+$updaterIconLine
 Name: "{group}\Uninstall $($p.Name)"; Filename: "{uninstallexe}"
 
 [Run]
@@ -151,7 +161,7 @@ end;
 
 # 2. Build Rare-Bundle-Setup.exe with a checkbox per plugin (all checked by default)
 $bundleReadme = Join-Path $WorkDir "Rare-Bundle-README.txt"
-Write-PluginReadme $bundleReadme "Rare Music Plugin Bundle (All 9 Plugins)" "Includes Rare Meter, Rare Vinyl, Rare Tape, Rare Crunch, Rare Stop, Rare Duck, Rare Drive, Rare EQ, and Rare Wobble (VST3, CLAP, and Standalone)."
+Write-PluginReadme $bundleReadme "Rare Music Plugin Bundle (All 9 Plugins + Rare Updater)" "Includes Rare Meter, Rare Vinyl, Rare Tape, Rare Crunch, Rare Stop, Rare Duck, Rare Drive, Rare EQ, Rare Wobble, and Rare Updater (VST3, CLAP, and Standalone)."
 
 $compLines = @()
 $fileLines = @()
@@ -166,7 +176,11 @@ foreach ($p in $Plugins) {
     $fileLines += "Source: `"$($paths.Exe)`"; DestDir: `"{app}`"; Components: $($p.Id); Flags: ignoreversion"
     $iconLines += "Name: `"{group}\$($p.Name)`"; Filename: `"{app}\$($p.Name).exe`"; Components: $($p.Id)"
     $cleanupLines += "    if WizardIsComponentSelected('$($p.Id)') then begin RemoveLegacyPluginFile(ExpandConstant('{commoncf64}\VST3\$($p.Name).vst3')); RemoveExistingClap(ExpandConstant('{commoncf64}\CLAP\$($p.Name).clap')); end;"
+}
 
+if ($HasUpdater) {
+    $fileLines += "Source: `"$UpdaterExe`"; DestDir: `"{app}`"; Flags: ignoreversion"
+    $iconLines += "Name: `"{group}\Rare Updater`"; Filename: `"{app}\Rare Updater.exe`""
 }
 
 $bundleIssPath = Join-Path $WorkDir "Rare-Bundle.iss"
@@ -174,7 +188,7 @@ $bundleIss = @"
 [Setup]
 AppId={{raremusic-plugin-bundle}}
 AppName=Rare Music Plugin Bundle
-AppVersion=0.2.0
+AppVersion=0.3.0
 AppPublisher=Rare Music / 8 Bit Engineering
 AppPublisherURL=https://raremusic.net
 DefaultDirName={autopf64}\Rare Music

@@ -1,6 +1,5 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
-#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -9,36 +8,33 @@ class RareWobbleEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit RareWobbleEditor (RareWobbleProcessor& p)
         : juce::AudioProcessorEditor (&p), proc (p),
-          kDrift (p.apvts, "drift", "DRIFT", this),
-          kWow (p.apvts, "wow", "WOW", this),
-          kFlutter (p.apvts, "flutter", "FLUTTER", this, true),
-          kRate (p.apvts, "rate", "RATE", this),
-          kDepth (p.apvts, "depth", "DEPTH", this),
-          kRand (p.apvts, "randomness", "RANDOM", this, true),
-          kSpread (p.apvts, "spread", "SPREAD", this, true),
-          kMix (p.apvts, "mix", "MIX", this),
-          kOutput (p.apvts, "output", "OUTPUT", this)
+          header ("RM-09", "RARE WOBBLE", "rare-wobble", JucePlugin_VersionString, rare::ui::BrandPalette::accentWobble),
+          kDrift (p.apvts, "drift", "DRIFT", this, rare::ui::BrandPalette::accentWobble),
+          kWow (p.apvts, "wow", "WOW", this, rare::ui::BrandPalette::accentWobble),
+          kFlutter (p.apvts, "flutter", "FLUTTER", this, rare::ui::BrandPalette::purple),
+          kRate (p.apvts, "rate", "RATE", this, rare::ui::BrandPalette::accentWobble),
+          kDepth (p.apvts, "depth", "DEPTH", this, rare::ui::BrandPalette::accentWobble),
+          kRand (p.apvts, "randomness", "RANDOM", this, rare::ui::BrandPalette::purple),
+          kSpread (p.apvts, "spread", "SPREAD", this, rare::ui::BrandPalette::purple),
+          kMix (p.apvts, "mix", "MIX", this, rare::ui::BrandPalette::accentWobble),
+          kOutput (p.apvts, "output", "OUTPUT", this, rare::ui::BrandPalette::cream)
     {
         setLookAndFeel (&lnf);
-        lnf.setTheme (proc.themeId.load() == 1 ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
+        lnf.setAccent (rare::ui::BrandPalette::accentWobble);
+        lnf.setShell (header.getShell());
 
-        themeBtn.setClickingTogglesState (true);
-        themeBtn.setToggleState (lnf.isEightBit(), juce::dontSendNotification);
-        themeBtn.setButtonText (lnf.isEightBit() ? "8-BIT" : "MODERN");
-        themeBtn.onClick = [this] {
-            const bool bit = themeBtn.getToggleState();
-            lnf.setTheme (bit ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
-            proc.themeId.store (bit ? 1 : 0);
-            themeBtn.setButtonText (bit ? "8-BIT" : "MODERN");
+        header.onShellChanged = [this] (rare::ui::ShellStyle s) {
+            lnf.setShell (s);
+            applyShellToKnobs (s);
             repaint();
         };
-        addAndMakeVisible (themeBtn);
-        addAndMakeVisible (updateControl);
+        addAndMakeVisible (header);
 
-        for (auto* k : { &kDrift, &kWow, &kFlutter, &kRate, &kDepth, &kRand, &kSpread, &kMix, &kOutput })
+        for (auto* k : getKnobs())
             addAndMakeVisible (*k);
 
-        setSize (760, 440);
+        applyShellToKnobs (header.getShell());
+        setSize (780, 460);
         startTimerHz (30);
     }
 
@@ -46,70 +42,105 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (rare::ui::BrandPalette::bg);
-        const bool is8 = lnf.isEightBit();
+        const auto accent = rare::ui::BrandPalette::accentWobble;
+        rare::ui::RackGraphics::drawRackChassis (g, getLocalBounds(), header.getShell(), accent);
 
-        auto header = getLocalBounds().removeFromTop (44);
-        g.setColour (rare::ui::BrandPalette::ink);
-        g.fillRect (header);
-        g.setColour (rare::ui::BrandPalette::purple);
-        g.fillRect (14, 11, 52, 22);
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.drawText ("RARE", 14, 11, 52, 22, juce::Justification::centred);
-        g.setFont (lnf.makeFont (16.0f, true));
-        g.drawText ("RARE WOBBLE", 76, 10, 220, 24, juce::Justification::centredLeft);
+        auto oled = getLocalBounds().withTrimmedTop (58).removeFromTop (182).reduced (18, 4);
+        rare::ui::RackGraphics::drawOledBezel (g, oled, accent, true);
+        auto inner = oled.reduced (12, 8);
 
-        auto area = getLocalBounds().withTrimmedTop (56).removeFromTop (170).reduced (16, 4);
-        g.setColour (rare::ui::BrandPalette::ink);
-        if (is8) { g.fillRect (area); g.setColour (rare::ui::BrandPalette::cream); g.drawRect (area, 2); }
-        else { g.fillRoundedRectangle (area.toFloat(), 8.0f); g.setColour (rare::ui::BrandPalette::border); g.drawRoundedRectangle (area.toFloat(), 8.0f, 1.0f); }
+        const float rate = proc.apvts.getRawParameterValue ("rate")->load();
+        const float depth = proc.apvts.getRawParameterValue ("depth")->load() * 0.01f;
+        const float spread = proc.apvts.getRawParameterValue ("spread")->load() * 0.01f;
+        const float waveW = static_cast<float> (inner.getWidth() - 82);
 
-        auto drawTrace = [&] (const std::array<std::atomic<float>, 64>& arr, juce::Colour col) {
+        g.setColour (accent.withAlpha (0.14f));
+        g.drawHorizontalLine (inner.getCentreY(), static_cast<float> (inner.getX()), inner.getX() + waveW);
+
+        // Animated LFO wave (Teal L + Purple R ghost separated by Stereo Spread)
+        auto drawLfo = [&] (float phaseOffset, juce::Colour col, float strokeW) {
             juce::Path p;
-            const float dx = static_cast<float> (area.getWidth() - 12) / 63.0f;
-            for (int i = 0; i < 64; ++i)
+            for (int i = 0; i <= 72; ++i)
             {
-                const float v = std::clamp (arr[static_cast<size_t> (i)].load (std::memory_order_relaxed) / 10.0f, -1.0f, 1.0f);
-                const float x = area.getX() + 6.0f + i * dx;
-                const float y = area.getCentreY() - v * (area.getHeight() * 0.4f);
+                const float t = static_cast<float> (i) / 72.0f;
+                const float x = inner.getX() + t * waveW;
+                const float amp = (inner.getHeight() * 0.36f) * (0.15f + 0.85f * depth);
+                const float y = inner.getCentreY()
+                                - std::sin (t * 10.0f + animPhase + phaseOffset) * amp
+                                - std::sin (t * 23.0f + animPhase * 1.9f + phaseOffset) * amp * 0.2f;
                 if (i == 0) p.startNewSubPath (x, y);
                 else p.lineTo (x, y);
-                if (is8)
-                {
-                    g.setColour (col);
-                    g.fillRect (x - 2.0f, y - 2.0f, 5.0f, 5.0f);
-                }
             }
             g.setColour (col);
-            g.strokePath (p, juce::PathStrokeType (is8 ? 2.5f : 2.0f));
+            g.strokePath (p, juce::PathStrokeType (strokeW));
         };
 
-        drawTrace (proc.traceR, rare::ui::BrandPalette::purple);
-        drawTrace (proc.traceL, rare::ui::BrandPalette::cream);
+        if (spread > 0.05f)
+            drawLfo (spread * 2.2f, rare::ui::BrandPalette::purple.withAlpha (0.85f), 2.0f);
+        drawLfo (0.0f, accent, 2.5f);
+
+        // Bobbing pixel wobble sprite synced to modulation rate & depth
+        const float bobY = std::sin (animPhase) * (14.0f * depth);
+        static const char* kWobbleSprite[8] = {
+            "..TTTT..",
+            ".TTTTTT.",
+            "TWTWTTWT",
+            "TTTTTTTT",
+            "TTYYYYTT",
+            ".TTTTTT.",
+            ".T.TT.T.",
+            "T..TT..T"
+        };
+        rare::ui::RackGraphics::drawPixelSprite (
+            g, static_cast<float> (inner.getRight() - 62), static_cast<float> (inner.getCentreY() - 20) + bobY, 5.5f,
+            kWobbleSprite, 8, 8, [&] (char ch) -> juce::Colour {
+                if (ch == 'T') return accent;
+                if (ch == 'W') return rare::ui::BrandPalette::oledBg;
+                if (ch == 'Y') return rare::ui::BrandPalette::yellow;
+                return juce::Colours::transparentBlack;
+            });
+
+        g.setColour (accent);
+        g.setFont (lnf.makeFont (10.5f, true));
+        g.drawText ("RATE " + juce::String (rate, 2) + "x  |  DEPTH " + juce::String (static_cast<int> (depth * 100.0f)) + "%",
+                    inner.getX() + 4, inner.getY() + 2, 240, 14, juce::Justification::centredLeft);
     }
 
     void resized() override
     {
-        auto top = getLocalBounds().removeFromTop (44);
-        themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
-        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
+        header.setBounds (getLocalBounds().removeFromTop (48));
 
-        auto area = getLocalBounds().withTrimmedTop (240).reduced (14, 6);
-        rare::ui::LabeledKnob* knobs[] = { &kDrift, &kWow, &kFlutter, &kRate, &kDepth, &kRand, &kSpread, &kMix, &kOutput };
+        auto area = getLocalBounds().withTrimmedTop (252).withTrimmedBottom (16).reduced (16, 6);
+        auto knobs = getKnobs();
         const int kw = area.getWidth() / 9;
         for (int i = 0; i < 9; ++i)
-            knobs[i]->setBounds (area.getX() + i * kw, area.getY(), kw - 2, 165);
+            knobs[static_cast<size_t> (i)]->setBounds (area.getX() + i * kw, area.getY(), kw - 2, 165);
     }
 
 private:
-    void timerCallback() override { repaint(); }
+    std::array<rare::ui::LabeledKnob*, 9> getKnobs()
+    {
+        return { &kDrift, &kWow, &kFlutter, &kRate, &kDepth, &kRand, &kSpread, &kMix, &kOutput };
+    }
+
+    void applyShellToKnobs (rare::ui::ShellStyle s)
+    {
+        for (auto* k : getKnobs())
+            k->applyShell (s);
+    }
+
+    void timerCallback() override
+    {
+        const float rate = proc.apvts.getRawParameterValue ("rate")->load();
+        animPhase += 0.08f * rate;
+        repaint();
+    }
 
     RareWobbleProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
-    rare::ui::UpdateControl updateControl { "rare-wobble", JucePlugin_VersionString };
-    juce::TextButton themeBtn;
+    rare::ui::RackHeaderBar header;
     rare::ui::LabeledKnob kDrift, kWow, kFlutter, kRate, kDepth, kRand, kSpread, kMix, kOutput;
+    float animPhase = 0.0f;
 };
 } // namespace
 

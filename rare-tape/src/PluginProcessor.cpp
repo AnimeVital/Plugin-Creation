@@ -1,6 +1,5 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
-#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -9,30 +8,26 @@ class RareTapeEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit RareTapeEditor (RareTapeProcessor& p)
         : juce::AudioProcessorEditor (&p), proc (p),
+          header ("RM-03", "RARE TAPE", "rare-tape", JucePlugin_VersionString, rare::ui::BrandPalette::accentTape),
           autoGainBtn ("Auto Gain", this, p.apvts.getParameter ("autoGain")),
-          kDrive (p.apvts, "drive", "DRIVE", this),
-          kBias (p.apvts, "bias", "BIAS", this, true),
-          kBump (p.apvts, "headBump", "HEAD BUMP", this),
-          kHighs (p.apvts, "highs", "HIGHS", this, true),
-          kWow (p.apvts, "wow", "WOW & FLUT", this),
-          kMix (p.apvts, "mix", "MIX", this, true),
-          kOutput (p.apvts, "output", "OUTPUT", this)
+          kDrive (p.apvts, "drive", "DRIVE", this, rare::ui::BrandPalette::accentTape),
+          kBias (p.apvts, "bias", "BIAS", this, rare::ui::BrandPalette::purple),
+          kBump (p.apvts, "headBump", "HEAD BUMP", this, rare::ui::BrandPalette::accentTape),
+          kHighs (p.apvts, "highs", "HIGHS", this, rare::ui::BrandPalette::purple),
+          kWow (p.apvts, "wow", "WOW & FLUT", this, rare::ui::BrandPalette::accentTape),
+          kMix (p.apvts, "mix", "MIX", this, rare::ui::BrandPalette::purple),
+          kOutput (p.apvts, "output", "OUTPUT", this, rare::ui::BrandPalette::cream)
     {
         setLookAndFeel (&lnf);
-        lnf.setTheme (proc.themeId.load() == 1 ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
+        lnf.setAccent (rare::ui::BrandPalette::accentTape);
+        lnf.setShell (header.getShell());
 
-        themeBtn.setClickingTogglesState (true);
-        themeBtn.setToggleState (lnf.isEightBit(), juce::dontSendNotification);
-        themeBtn.setButtonText (lnf.isEightBit() ? "8-BIT" : "MODERN");
-        themeBtn.onClick = [this] {
-            const bool bit = themeBtn.getToggleState();
-            lnf.setTheme (bit ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
-            proc.themeId.store (bit ? 1 : 0);
-            themeBtn.setButtonText (bit ? "8-BIT" : "MODERN");
+        header.onShellChanged = [this] (rare::ui::ShellStyle s) {
+            lnf.setShell (s);
+            applyShellToKnobs (s);
             repaint();
         };
-        addAndMakeVisible (themeBtn);
-        addAndMakeVisible (updateControl);
+        addAndMakeVisible (header);
 
         machineBox.addItemList ({ "Studio 15", "Studio 30", "Cassette", "Worn" }, 1);
         addAndMakeVisible (machineBox);
@@ -50,10 +45,11 @@ public:
         addAndMakeVisible (autoGainBtn);
         autoGainAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "autoGain", autoGainBtn);
 
-        for (auto* k : { &kDrive, &kBias, &kBump, &kHighs, &kWow, &kMix, &kOutput })
+        for (auto* k : getKnobs())
             addAndMakeVisible (*k);
 
-        setSize (780, 460);
+        applyShellToKnobs (header.getShell());
+        setSize (780, 470);
         startTimerHz (30);
     }
 
@@ -61,71 +57,82 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (rare::ui::BrandPalette::bg);
-        const bool is8 = lnf.isEightBit();
+        const auto accent = rare::ui::BrandPalette::accentTape;
+        rare::ui::RackGraphics::drawRackChassis (g, getLocalBounds(), header.getShell(), accent);
 
-        auto header = getLocalBounds().removeFromTop (44);
-        g.setColour (rare::ui::BrandPalette::ink);
-        g.fillRect (header);
-        g.setColour (rare::ui::BrandPalette::purple);
-        g.fillRect (14, 11, 52, 22);
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.drawText ("RARE", 14, 11, 52, 22, juce::Justification::centred);
-        g.setFont (lnf.makeFont (16.0f, true));
-        g.drawText ("RARE TAPE", 76, 10, 200, 24, juce::Justification::centredLeft);
+        auto deck = getLocalBounds().withTrimmedTop (96).removeFromTop (168).reduced (18, 4);
+        rare::ui::RackGraphics::drawOledBezel (g, deck, accent, true);
+        auto inner = deck.reduced (12, 8);
 
-        auto deck = getLocalBounds().withTrimmedTop (92).removeFromTop (155).reduced (16, 4);
-        g.setColour (rare::ui::BrandPalette::ink);
-        if (is8) { g.fillRect (deck); g.setColour (rare::ui::BrandPalette::cream); g.drawRect (deck, 2); }
-        else { g.fillRoundedRectangle (deck.toFloat(), 8.0f); g.setColour (rare::ui::BrandPalette::border); g.drawRoundedRectangle (deck.toFloat(), 8.0f, 1.0f); }
-
+        // Dual spinning cassette reels
         auto drawReel = [&] (float cx, float cy) {
+            g.setColour (juce::Colour (0xFF1C1916));
+            g.fillEllipse (cx - 42.0f, cy - 42.0f, 84.0f, 84.0f);
             g.setColour (rare::ui::BrandPalette::cream);
-            g.drawEllipse (cx - 40.0f, cy - 40.0f, 80.0f, 80.0f, is8 ? 3.0f : 2.0f);
+            g.drawEllipse (cx - 42.0f, cy - 42.0f, 84.0f, 84.0f, 1.8f);
+            g.setColour (accent.withAlpha (0.45f));
+            g.drawEllipse (cx - 26.0f, cy - 26.0f, 52.0f, 52.0f, 1.2f);
             for (int i = 0; i < 3; ++i)
             {
-                auto a = reelAngle + static_cast<float> (i) * juce::MathConstants<float>::twoPi / 3.0f;
-                g.setColour (rare::ui::BrandPalette::yellow);
-                g.drawLine (cx + std::cos (a) * 14.0f, cy + std::sin (a) * 14.0f,
-                            cx + std::cos (a) * 36.0f, cy + std::sin (a) * 36.0f, is8 ? 3.5f : 2.2f);
+                const float a = reelAngle + static_cast<float> (i) * juce::MathConstants<float>::twoPi / 3.0f;
+                g.setColour (accent);
+                g.drawLine (cx + std::cos (a) * 10.0f, cy + std::sin (a) * 10.0f,
+                            cx + std::cos (a) * 36.0f, cy + std::sin (a) * 36.0f, 2.6f);
             }
+            g.setColour (rare::ui::BrandPalette::oledBg);
+            g.fillEllipse (cx - 9.0f, cy - 9.0f, 18.0f, 18.0f);
         };
-        drawReel (deck.getX() + deck.getWidth() * 0.28f, deck.getY() + 58.0f);
-        drawReel (deck.getX() + deck.getWidth() * 0.72f, deck.getY() + 58.0f);
+        const float reelY = inner.getY() + 54.0f;
+        const float leftX = inner.getX() + 92.0f;
+        const float rightX = inner.getRight() - 92.0f;
+        drawReel (leftX, reelY);
+        drawReel (rightX, reelY);
 
-        // Heat bar
-        auto heatRect = deck.removeFromBottom (26).reduced (24, 5);
+        // Live flutter waveform trace in center window between reels
+        const float waveX1 = leftX + 56.0f;
+        const float waveX2 = rightX - 56.0f;
+        const float wow = proc.apvts.getRawParameterValue ("wow")->load() * 0.01f;
         const float heat = std::clamp (proc.heatLevel.load (std::memory_order_relaxed), 0.0f, 1.0f);
-        g.setColour (rare::ui::BrandPalette::bg);
-        g.fillRect (heatRect);
-        if (is8)
+
+        juce::Path wave;
+        for (int i = 0; i <= 48; ++i)
         {
-            const int segs = 24;
-            const float sw = static_cast<float> (heatRect.getWidth()) / segs;
-            for (int i = 0; i < segs; ++i)
-            {
-                if (static_cast<float> (i) / segs < heat)
-                {
-                    g.setColour (i > 18 ? rare::ui::BrandPalette::purple : rare::ui::BrandPalette::yellow);
-                    g.fillRect (heatRect.getX() + i * sw + 2.0f, heatRect.getY() + 2.0f, sw - 4.0f, heatRect.getHeight() - 4.0f);
-                }
-            }
+            const float t = static_cast<float> (i) / 48.0f;
+            const float x = waveX1 + t * (waveX2 - waveX1);
+            const float env = std::sin (t * juce::MathConstants<float>::pi);
+            const float y = reelY + env * (6.0f + wow * 18.0f + heat * 12.0f)
+                            * std::sin (t * 14.0f + reelAngle * 2.5f);
+            if (i == 0) wave.startNewSubPath (x, y);
+            else wave.lineTo (x, y);
         }
-        else
+        g.setColour (accent);
+        g.strokePath (wave, juce::PathStrokeType (2.0f));
+
+        // Segmented LED VU / Heat bar
+        auto vu = inner.removeFromBottom (24).reduced (10, 3);
+        const int segs = 28;
+        const float sw = static_cast<float> (vu.getWidth() - 48) / segs;
+        g.setColour (rare::ui::BrandPalette::cream.withAlpha (0.8f));
+        g.setFont (lnf.makeFont (10.5f, true));
+        g.drawText ("VU/HEAT", vu.getX(), vu.getY(), 46, vu.getHeight(), juce::Justification::centredLeft);
+
+        for (int i = 0; i < segs; ++i)
         {
-            g.setColour (rare::ui::BrandPalette::yellow);
-            g.fillRect (heatRect.getX(), heatRect.getY() + 2, static_cast<int> (heatRect.getWidth() * heat), heatRect.getHeight() - 4);
+            const float frac = static_cast<float> (i) / segs;
+            const bool lit = frac < heat;
+            juce::Colour col = frac > 0.82f ? rare::ui::BrandPalette::accentStop
+                             : frac > 0.62f ? accent
+                                            : rare::ui::BrandPalette::accentDuck;
+            g.setColour (lit ? col : juce::Colour (0xFF221E1A));
+            g.fillRect (vu.getX() + 48.0f + i * sw + 1.5f, static_cast<float> (vu.getY() + 2), sw - 3.0f, static_cast<float> (vu.getHeight() - 4));
         }
     }
 
     void resized() override
     {
-        auto top = getLocalBounds().removeFromTop (44);
-        themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
-        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
+        header.setBounds (getLocalBounds().removeFromTop (48));
 
-        auto bar = getLocalBounds().withTrimmedTop (50).removeFromTop (36).reduced (16, 4);
+        auto bar = getLocalBounds().withTrimmedTop (54).removeFromTop (36).reduced (18, 4);
         machineBox.setBounds (bar.removeFromLeft (150));
         bar.removeFromLeft (8);
         speedBox.setBounds (bar.removeFromLeft (110));
@@ -134,25 +141,35 @@ public:
         bar.removeFromLeft (8);
         autoGainBtn.setBounds (bar.removeFromLeft (110));
 
-        auto knobsArea = getLocalBounds().withTrimmedTop (255).reduced (16, 8);
-        rare::ui::LabeledKnob* knobs[] = { &kDrive, &kBias, &kBump, &kHighs, &kWow, &kMix, &kOutput };
+        auto knobsArea = getLocalBounds().withTrimmedTop (272).withTrimmedBottom (16).reduced (18, 6);
+        auto knobs = getKnobs();
         const int kw = knobsArea.getWidth() / 7;
         for (int i = 0; i < 7; ++i)
-            knobs[i]->setBounds (knobsArea.getX() + i * kw, knobsArea.getY(), kw - 4, 150);
+            knobs[static_cast<size_t> (i)]->setBounds (knobsArea.getX() + i * kw, knobsArea.getY(), kw - 4, 155);
     }
 
 private:
+    std::array<rare::ui::LabeledKnob*, 7> getKnobs()
+    {
+        return { &kDrive, &kBias, &kBump, &kHighs, &kWow, &kMix, &kOutput };
+    }
+
+    void applyShellToKnobs (rare::ui::ShellStyle s)
+    {
+        for (auto* k : getKnobs())
+            k->applyShell (s);
+    }
+
     void timerCallback() override
     {
-        reelAngle += 0.05f + proc.heatLevel.load (std::memory_order_relaxed) * 0.08f;
+        reelAngle += 0.055f + proc.heatLevel.load (std::memory_order_relaxed) * 0.09f;
         if (reelAngle > juce::MathConstants<float>::twoPi) reelAngle -= juce::MathConstants<float>::twoPi;
         repaint();
     }
 
     RareTapeProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
-    rare::ui::UpdateControl updateControl { "rare-tape", JucePlugin_VersionString };
-    juce::TextButton themeBtn;
+    rare::ui::RackHeaderBar header;
     juce::ComboBox machineBox, speedBox, osBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> machineAtt, speedAtt, osAtt;
     rare::ui::AutomatableButton autoGainBtn;

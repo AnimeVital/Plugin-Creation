@@ -1,0 +1,76 @@
+{
+  "downloadUrl": "https://raremusic.net/plugins/",
+  "version": "0.3.0",
+  "bundle": {
+    "version": "0.3.0",
+    "changelog": "The Rare Rack vector UI overhaul (Matte-Black & Studio Cream shells, animated OLED displays) + standalone Rare Updater.",
+    "sha256": "",
+    "bundle_win_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Bundle-Setup.exe",
+    "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Bundle.pkg"
+  },
+  "plugins": {
+    "rare-meter": {
+      "version": "0.3.0",
+      "changelog": "RM-01 Rare Rack header, Cyan #38BDF8 accent, Matte-Black / Studio Cream shell toggle, and Rare Updater integration.",
+      "sha256": "",
+      "win_setup_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Meter-Setup.exe",
+      "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Meter-macOS.pkg"
+    },
+    "rare-vinyl": {
+      "version": "0.3.0",
+      "changelog": "RM-02 Rare Rack UI: spinning 7\" yellow-label platter, tonearm, crackle sparks & nodding crate-digger sprite.",
+      "sha256": "",
+      "win_setup_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Vinyl-Setup.exe",
+      "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Vinyl-macOS.pkg"
+    },
+    "rare-tape": {
+      "version": "0.3.0",
+      "changelog": "RM-03 Rare Rack UI: dual spinning cassette reels, live flutter trace & segmented LED VU bar.",
+      "sha256": "",
+      "win_setup_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Tape-Setup.exe",
+      "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Tape-macOS.pkg"
+    },
+    "rare-crunch": {
+      "version": "0.3.0",
+      "changelog": "RM-04 Rare Rack UI: Acid Lime retro staircase oscilloscope & bit-depth reactive chomp sprite.",
+      "sha256": "",
+      "win_setup_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Crunch-Setup.exe",
+      "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Crunch-macOS.pkg"
+    },
+    "rare-stop": {
+      "version": "0.3.0",
+      "changelog": "RM-05 Rare Rack UI: giant Arcade Red STOP plunger button & skidding pixel cassette throwing sparks.",
+      "sha256": "",
+      "win_setup_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Stop-Setup.exe",
+      "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Stop-macOS.pkg"
+    },
+    "rare-duck": {
+      "version": "0.3.0",
+      "changelog": "RM-06 Rare Rack UI: Neon Mint ducking curve & real-time crouching yellow pixel duck.",
+      "sha256": "",
+      "win_setup_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Duck-Setup.exe",
+      "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Duck-macOS.pkg"
+    },
+    "rare-drive": {
+      "version": "0.3.0",
+      "changelog": "RM-07 Rare Rack UI: Hot Amber tube/clipper transfer curve & glowing pixel flame heat meter.",
+      "sha256": "",
+      "win_setup_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Drive-Setup.exe",
+      "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Drive-macOS.pkg"
+    },
+    "rare-eq": {
+      "version": "0.3.0",
+      "changelog": "RM-08 Rare Rack UI: draggable spectrum analyzer framed in recessed OLED bezel with Electric Purple accent.",
+      "sha256": "",
+      "win_setup_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-EQ-Setup.exe",
+      "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-EQ-macOS.pkg"
+    },
+    "rare-wobble": {
+      "version": "0.3.0",
+      "changelog": "RM-09 Rare Rack UI: Teal animated LFO trace & bobbing pixel wobble sprite.",
+      "sha256": "",
+      "win_setup_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Wobble-Setup.exe",
+      "mac_pkg_url": "https://github.com/AnimeVital/rare-plugins-releases/releases/latest/download/Rare-Wobble-macOS.pkg"
+    }
+  }
+}

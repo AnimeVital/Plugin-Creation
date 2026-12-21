@@ -1,6 +1,5 @@
 #include "PluginProcessor.h"
 #include <ui/RareUiKit.h>
-#include <ui/RareUpdateChecker.h>
 
 namespace
 {
@@ -9,37 +8,33 @@ class RareVinylEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit RareVinylEditor (RareVinylProcessor& p)
         : juce::AudioProcessorEditor (&p), proc (p),
+          header ("RM-02", "RARE VINYL", "rare-vinyl", JucePlugin_VersionString, rare::ui::BrandPalette::accentVinyl),
           noiseOnlyBtn ("Noise Only", this, p.apvts.getParameter ("noiseOnly")),
-          kCrackle (p.apvts, "crackle", "CRACKLE", this),
-          kDensity (p.apvts, "density", "DENSITY", this),
-          kCrackleTone (p.apvts, "crackleTone", "CRK TONE", this),
-          kHiss (p.apvts, "hiss", "HISS", this, true),
-          kHissTone (p.apvts, "hissTone", "HISS TONE", this, true),
-          kRumble (p.apvts, "rumble", "RUMBLE", this, true),
-          kWow (p.apvts, "wow", "WOW", this),
-          kFlutter (p.apvts, "flutter", "FLUTTER", this),
-          kAge (p.apvts, "age", "AGE", this),
-          kWidth (p.apvts, "width", "WIDTH", this, true),
-          kMix (p.apvts, "mix", "MIX", this, true),
-          kOutput (p.apvts, "output", "OUTPUT", this)
+          kCrackle (p.apvts, "crackle", "CRACKLE", this, rare::ui::BrandPalette::accentVinyl),
+          kDensity (p.apvts, "density", "DENSITY", this, rare::ui::BrandPalette::accentVinyl),
+          kCrackleTone (p.apvts, "crackleTone", "CRK TONE", this, rare::ui::BrandPalette::accentVinyl),
+          kHiss (p.apvts, "hiss", "HISS", this, rare::ui::BrandPalette::yellow),
+          kHissTone (p.apvts, "hissTone", "HISS TONE", this, rare::ui::BrandPalette::yellow),
+          kRumble (p.apvts, "rumble", "RUMBLE", this, rare::ui::BrandPalette::yellow),
+          kWow (p.apvts, "wow", "WOW", this, rare::ui::BrandPalette::accentVinyl),
+          kFlutter (p.apvts, "flutter", "FLUTTER", this, rare::ui::BrandPalette::accentVinyl),
+          kAge (p.apvts, "age", "AGE", this, rare::ui::BrandPalette::accentVinyl),
+          kWidth (p.apvts, "width", "WIDTH", this, rare::ui::BrandPalette::yellow),
+          kMix (p.apvts, "mix", "MIX", this, rare::ui::BrandPalette::accentVinyl),
+          kOutput (p.apvts, "output", "OUTPUT", this, rare::ui::BrandPalette::cream)
     {
         setLookAndFeel (&lnf);
-        lnf.setTheme (proc.themeId.load() == 1 ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
+        lnf.setAccent (rare::ui::BrandPalette::accentVinyl);
+        lnf.setShell (header.getShell());
 
-        themeBtn.setClickingTogglesState (true);
-        themeBtn.setToggleState (lnf.isEightBit(), juce::dontSendNotification);
-        themeBtn.setButtonText (lnf.isEightBit() ? "8-BIT" : "MODERN");
-        themeBtn.onClick = [this] {
-            const bool bit = themeBtn.getToggleState();
-            lnf.setTheme (bit ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
-            proc.themeId.store (bit ? 1 : 0);
-            themeBtn.setButtonText (bit ? "8-BIT" : "MODERN");
+        header.onShellChanged = [this] (rare::ui::ShellStyle s) {
+            lnf.setShell (s);
+            applyShellToKnobs (s);
             repaint();
         };
-        addAndMakeVisible (themeBtn);
-        addAndMakeVisible (updateControl);
+        addAndMakeVisible (header);
 
-        newVinylBtn.setButtonText ("New Vinyl");
+        newVinylBtn.setButtonText ("NEW VINYL");
         newVinylBtn.onClick = [this] { proc.regenerateSeed(); repaint(); };
         addAndMakeVisible (newVinylBtn);
 
@@ -47,11 +42,11 @@ public:
         addAndMakeVisible (noiseOnlyBtn);
         noiseOnlyAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "noiseOnly", noiseOnlyBtn);
 
-        for (auto* k : { &kCrackle, &kDensity, &kCrackleTone, &kHiss, &kHissTone, &kRumble,
-                         &kWow, &kFlutter, &kAge, &kWidth, &kMix, &kOutput })
+        for (auto* k : getKnobs())
             addAndMakeVisible (*k);
 
-        setSize (760, 440);
+        applyShellToKnobs (header.getShell());
+        setSize (780, 460);
         startTimerHz (30);
     }
 
@@ -63,114 +58,150 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (rare::ui::BrandPalette::bg);
-        const bool is8 = lnf.isEightBit();
+        const auto accent = rare::ui::BrandPalette::accentVinyl;
+        rare::ui::RackGraphics::drawRackChassis (g, getLocalBounds(), header.getShell(), accent);
 
-        // Header bar
-        auto header = getLocalBounds().removeFromTop (44);
-        g.setColour (rare::ui::BrandPalette::ink);
-        g.fillRect (header);
-        g.setColour (is8 ? rare::ui::BrandPalette::cream : rare::ui::BrandPalette::border);
-        g.drawHorizontalLine (header.getBottom() - 1, 0.0f, static_cast<float> (getWidth()));
+        // Recessed OLED Display Bay
+        auto oled = getLocalBounds().withTrimmedTop (56).withTrimmedBottom (58).removeFromLeft (258).reduced (14, 6);
+        rare::ui::RackGraphics::drawOledBezel (g, oled, accent, true);
+        auto inner = oled.reduced (8);
 
-        g.setColour (rare::ui::BrandPalette::purple);
-        g.fillRect (14, 11, 52, 22);
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.drawText ("RARE", 14, 11, 52, 22, juce::Justification::centred);
+        // Spinning 7" yellow-label vinyl platter
+        const float cx = inner.getX() + inner.getWidth() * 0.43f;
+        const float cy = inner.getY() + inner.getHeight() * 0.44f;
+        const float R = juce::jmin (inner.getWidth(), inner.getHeight()) * 0.34f;
 
-        g.setFont (lnf.makeFont (16.0f, true));
-        g.drawText ("RARE VINYL", 76, 10, 220, 24, juce::Justification::centredLeft);
+        g.setColour (juce::Colour (0xFF1A1816));
+        g.fillEllipse (cx - R, cy - R, R * 2.0f, R * 2.0f);
+        g.setColour (accent.withAlpha (0.85f));
+        g.drawEllipse (cx - R, cy - R, R * 2.0f, R * 2.0f, 1.6f);
 
-        // Turntable visual area
-        auto vis = getLocalBounds().withTrimmedTop (56).withTrimmedBottom (56).removeFromLeft (240).reduced (14, 8);
-        g.setColour (rare::ui::BrandPalette::ink);
-        if (is8) { g.fillRect (vis); g.setColour (rare::ui::BrandPalette::cream); g.drawRect (vis, 2); }
-        else { g.fillRoundedRectangle (vis.toFloat(), 8.0f); g.setColour (rare::ui::BrandPalette::border); g.drawRoundedRectangle (vis.toFloat(), 8.0f, 1.0f); }
-
-        auto cx = vis.getCentreX() * 1.0f;
-        auto cy = vis.getCentreY() * 1.0f;
-        auto R = juce::jmin (vis.getWidth(), vis.getHeight()) * 0.42f;
-
-        if (is8)
+        for (float r = R - 7.0f; r >= R * 0.42f; r -= 5.5f)
         {
-            for (float r = R; r >= 26.0f; r -= 12.0f)
+            g.setColour (juce::Colour (0xFF2B2622));
+            g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 0.9f);
+        }
+
+        // Groove highlight arc
+        juce::Path glint;
+        glint.addCentredArc (cx, cy, R * 0.72f, R * 0.72f, 0.0f, angle, angle + 0.85f, true);
+        g.setColour (accent.withAlpha (0.75f));
+        g.strokePath (glint, juce::PathStrokeType (1.8f));
+
+        // 7" Yellow center label + spindle
+        const float lr = R * 0.38f;
+        g.setColour (rare::ui::BrandPalette::yellow);
+        g.fillEllipse (cx - lr, cy - lr, lr * 2.0f, lr * 2.0f);
+        g.setColour (rare::ui::BrandPalette::oledBg);
+        g.fillEllipse (cx - 3.5f, cy - 3.5f, 7.0f, 7.0f);
+
+        // Tonearm pivoting from top-right of OLED
+        const float pivX = inner.getRight() - 18.0f;
+        const float pivY = inner.getY() + 20.0f;
+        const float needleX = cx + R * 0.56f;
+        const float needleY = cy + R * 0.25f + std::sin (angle * 2.0f) * 1.5f;
+        g.setColour (rare::ui::BrandPalette::cream.withAlpha (0.8f));
+        g.drawLine (pivX, pivY, needleX, needleY, 2.0f);
+        g.fillEllipse (pivX - 5.0f, pivY - 5.0f, 10.0f, 10.0f);
+        g.setColour (accent);
+        g.fillRect (needleX - 3.0f, needleY - 2.0f, 6.0f, 4.0f);
+
+        // Reactive crackle dust sparks
+        const float pulse = proc.cracklePulse.load (std::memory_order_relaxed);
+        if (pulse > 0.04f)
+        {
+            for (int s = 0; s < 4; ++s)
             {
-                g.setColour (r == R ? rare::ui::BrandPalette::cream : rare::ui::BrandPalette::border);
-                g.drawRect (cx - r, cy - r, r * 2.0f, r * 2.0f, r == R ? 2.0f : 1.0f);
+                const float sa = angle * (2.3f + s * 1.1f);
+                const float sr = R * (0.45f + 0.13f * s);
+                const float dx = cx + std::cos (sa) * sr;
+                const float dy = cy + std::sin (sa) * sr;
+                g.setColour (s % 2 == 0 ? rare::ui::BrandPalette::yellow : accent);
+                g.fillRect (dx - 2.0f, dy - 2.0f, 4.0f, 4.0f);
             }
-            g.setColour (rare::ui::BrandPalette::purple);
-            g.fillRect (cx - 18.0f, cy - 18.0f, 36.0f, 36.0f);
-            g.setColour (rare::ui::BrandPalette::yellow);
-            auto px = cx + std::cos (angle) * (R * 0.65f);
-            auto py = cy + std::sin (angle) * (R * 0.65f);
-            g.fillRect (std::round (px) - 3.0f, std::round (py) - 3.0f, 6.0f, 6.0f);
-        }
-        else
-        {
-            g.setColour (rare::ui::BrandPalette::cream);
-            g.drawEllipse (cx - R, cy - R, R * 2.0f, R * 2.0f, 1.5f);
-            for (float r = R - 10.0f; r >= 28.0f; r -= 9.0f)
-            {
-                g.setColour (rare::ui::BrandPalette::border);
-                g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 1.0f);
-            }
-            juce::Path arc;
-            arc.addCentredArc (cx, cy, R - 16.0f, R - 16.0f, 0.0f, angle, angle + 0.7f, true);
-            g.setColour (rare::ui::BrandPalette::yellow);
-            g.strokePath (arc, juce::PathStrokeType (2.2f));
-            g.setColour (rare::ui::BrandPalette::purple);
-            g.fillEllipse (cx - 20.0f, cy - 20.0f, 40.0f, 40.0f);
         }
 
-        // Dust speck flash on crackle
-        if (proc.cracklePulse.load (std::memory_order_relaxed) > 0.05f)
-        {
-            g.setColour (rare::ui::BrandPalette::yellow);
-            auto dx = cx + std::cos (angle * 3.1f) * (R * 0.55f);
-            auto dy = cy + std::sin (angle * 2.7f) * (R * 0.55f);
-            g.fillRect (dx - 3.0f, dy - 3.0f, is8 ? 6.0f : 3.5f, is8 ? 6.0f : 3.5f);
-        }
+        // 8-bit pixel crate-digger in a yellow sweatshirt nodding to the groove (bottom-right of OLED)
+        const float nodY = (std::sin (angle * 2.0f) > 0.0f) ? 2.0f : 0.0f;
+        static const char* kDigger[10] = {
+            "..HHHH..",
+            ".HSSSS..",
+            ".HSEESH.",
+            "..SSSS..",
+            ".YYYYYY.",
+            "YYYYYYYY",
+            "Y.YYYY.Y",
+            "..BBBB..",
+            "..B..B..",
+            ".KK..KK."
+        };
+        rare::ui::RackGraphics::drawPixelSprite (
+            g, static_cast<float> (inner.getRight() - 42), static_cast<float> (inner.getBottom() - 44) + nodY, 4.0f,
+            kDigger, 10, 8, [&] (char ch) -> juce::Colour {
+                switch (ch)
+                {
+                    case 'H': return juce::Colour (0xFF2B221E); // cap/hair
+                    case 'S': return juce::Colour (0xFFE0B088); // skin
+                    case 'E': return juce::Colour (0xFF090807); // eyes
+                    case 'Y': return rare::ui::BrandPalette::yellow; // yellow sweatshirt
+                    case 'B': return juce::Colour (0xFF3B82F6); // denim
+                    case 'K': return accent;                    // kicks
+                    default:  return juce::Colours::transparentBlack;
+                }
+            });
+
+        // Subtle OLED readout
+        g.setColour (accent.withAlpha (0.85f));
+        g.setFont (lnf.makeFont (10.0f, true));
+        g.drawText ("33.3 RPM  SEED:" + juce::String::toHexString (static_cast<juce::int64> (proc.getSeed())).substring (0, 6).toUpperCase(),
+                    inner.getX() + 2, inner.getBottom() - 16, inner.getWidth() - 48, 14, juce::Justification::centredLeft);
     }
 
     void resized() override
     {
-        auto top = getLocalBounds().removeFromTop (44);
-        themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
-        updateControl.setBounds (top.removeFromRight (176).reduced (4, 8));
+        header.setBounds (getLocalBounds().removeFromTop (48));
 
-        auto leftBottom = getLocalBounds().removeFromLeft (240).removeFromBottom (52).reduced (14, 10);
-        newVinylBtn.setBounds (leftBottom.removeFromLeft (106));
+        auto leftBottom = getLocalBounds().removeFromLeft (258).removeFromBottom (54).reduced (14, 10);
+        newVinylBtn.setBounds (leftBottom.removeFromLeft (112));
         leftBottom.removeFromLeft (6);
         noiseOnlyBtn.setBounds (leftBottom);
 
-        auto grid = getLocalBounds().withTrimmedTop (56).withTrimmedLeft (244).reduced (12, 8);
+        auto grid = getLocalBounds().withTrimmedTop (58).withTrimmedBottom (14).withTrimmedLeft (262).reduced (10, 6);
         const int cols = 4, rows = 3;
         const int cw = grid.getWidth() / cols;
         const int ch = grid.getHeight() / rows;
-        rare::ui::LabeledKnob* knobs[] = {
-            &kCrackle, &kDensity, &kCrackleTone, &kAge,
-            &kHiss, &kHissTone, &kRumble, &kWidth,
-            &kWow, &kFlutter, &kMix, &kOutput
-        };
+        auto knobs = getKnobs();
         for (int i = 0; i < 12; ++i)
-            knobs[i]->setBounds (grid.getX() + (i % cols) * cw, grid.getY() + (i / cols) * ch, cw - 6, ch - 6);
+            knobs[static_cast<size_t> (i)]->setBounds (grid.getX() + (i % cols) * cw, grid.getY() + (i / cols) * ch, cw - 6, ch - 6);
     }
 
 private:
+    std::array<rare::ui::LabeledKnob*, 12> getKnobs()
+    {
+        return { &kCrackle, &kDensity, &kCrackleTone, &kAge,
+                 &kHiss, &kHissTone, &kRumble, &kWidth,
+                 &kWow, &kFlutter, &kMix, &kOutput };
+    }
+
+    void applyShellToKnobs (rare::ui::ShellStyle s)
+    {
+        for (auto* k : getKnobs())
+            k->applyShell (s);
+    }
+
     void timerCallback() override
     {
-        angle += 0.045f;
+        angle += 0.055f;
         if (angle > juce::MathConstants<float>::twoPi)
             angle -= juce::MathConstants<float>::twoPi;
-        proc.cracklePulse.store (proc.cracklePulse.load (std::memory_order_relaxed) * 0.75f, std::memory_order_relaxed);
+        proc.cracklePulse.store (proc.cracklePulse.load (std::memory_order_relaxed) * 0.78f, std::memory_order_relaxed);
         repaint();
     }
 
     RareVinylProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
-    rare::ui::UpdateControl updateControl { "rare-vinyl", JucePlugin_VersionString };
-    juce::TextButton themeBtn, newVinylBtn;
+    rare::ui::RackHeaderBar header;
+    juce::TextButton newVinylBtn;
     rare::ui::AutomatableButton noiseOnlyBtn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> noiseOnlyAtt;
     rare::ui::LabeledKnob kCrackle, kDensity, kCrackleTone, kHiss, kHissTone, kRumble;
