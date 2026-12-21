@@ -4,7 +4,7 @@ if(APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS deployment version")
 endif()
 
-project(RarePluginSuite VERSION 0.1.0 LANGUAGES C CXX)
+project(RarePluginSuite VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -113,6 +113,29 @@ rare_add_plugin(TARGET RareDuck   PRODUCT_NAME "Rare Duck"   PLUGIN_CODE Rdck BU
 rare_add_plugin(TARGET RareDrive  PRODUCT_NAME "Rare Drive"  PLUGIN_CODE Rdrv BUNDLE_ID "com.raremusic.raredrive"  AU_MAIN_TYPE kAudioUnitType_Effect      NEEDS_MIDI FALSE DIR rare-drive  VST3_CATS Fx Dynamics    CLAP_FEATS audio-effect compressor stereo)
 rare_add_plugin(TARGET RareEQ     PRODUCT_NAME "Rare EQ"     PLUGIN_CODE Reqq BUNDLE_ID "com.raremusic.rareeq"     AU_MAIN_TYPE kAudioUnitType_Effect      NEEDS_MIDI FALSE DIR rare-eq     VST3_CATS Fx EQ          CLAP_FEATS audio-effect equalizer stereo)
 rare_add_plugin(TARGET RareWobble PRODUCT_NAME "Rare Wobble" PLUGIN_CODE Rwbl BUNDLE_ID "com.raremusic.rarewobble" AU_MAIN_TYPE kAudioUnitType_Effect      NEEDS_MIDI FALSE DIR rare-wobble VST3_CATS Fx Modulation  CLAP_FEATS audio-effect pitch-shifter stereo)
+
+# Lightweight standalone Rare Updater utility (no background daemon)
+juce_add_gui_app(RareUpdater
+    COMPANY_NAME "Rare Music"
+    PRODUCT_NAME "Rare Updater"
+    BUNDLE_ID "com.raremusic.rareupdater"
+    VERSION ${PROJECT_VERSION}
+)
+target_sources(RareUpdater PRIVATE rare-updater/src/Main.cpp)
+target_compile_definitions(RareUpdater
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JucePlugin_VersionString="${PROJECT_VERSION}"
+)
+target_link_libraries(RareUpdater
+    PRIVATE
+        rare_common
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
 
 if(RARE_SUITE_BUILD_TESTS)
     enable_testing()

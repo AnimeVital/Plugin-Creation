@@ -8,27 +8,24 @@ class RareStopEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit RareStopEditor (RareStopProcessor& p)
         : juce::AudioProcessorEditor (&p), proc (p),
-          triggerBtn ("TRIGGER (RIGHT-CLICK TO AUTOMATE)", this, p.apvts.getParameter ("trigger")),
-          kStopMs (p.apvts, "stopMs", "STOP MS", this),
-          kStartMs (p.apvts, "startMs", "START MS", this),
-          kTone (p.apvts, "tone", "TONE", this, true),
-          kMix (p.apvts, "mix", "MIX", this, true),
-          kOutput (p.apvts, "output", "OUTPUT", this)
+          header ("RM-05", "RARE STOP", "rare-stop", JucePlugin_VersionString, rare::ui::BrandPalette::accentStop),
+          triggerBtn ("STOP", this, p.apvts.getParameter ("trigger")),
+          kStopMs (p.apvts, "stopMs", "STOP MS", this, rare::ui::BrandPalette::accentStop),
+          kStartMs (p.apvts, "startMs", "START MS", this, rare::ui::BrandPalette::accentStop),
+          kTone (p.apvts, "tone", "TONE", this, rare::ui::BrandPalette::yellow),
+          kMix (p.apvts, "mix", "MIX", this, rare::ui::BrandPalette::purple),
+          kOutput (p.apvts, "output", "OUTPUT", this, rare::ui::BrandPalette::cream)
     {
         setLookAndFeel (&lnf);
-        lnf.setTheme (proc.themeId.load() == 1 ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
+        lnf.setAccent (rare::ui::BrandPalette::accentStop);
+        lnf.setShell (header.getShell());
 
-        themeBtn.setClickingTogglesState (true);
-        themeBtn.setToggleState (lnf.isEightBit(), juce::dontSendNotification);
-        themeBtn.setButtonText (lnf.isEightBit() ? "8-BIT" : "MODERN");
-        themeBtn.onClick = [this] {
-            const bool bit = themeBtn.getToggleState();
-            lnf.setTheme (bit ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
-            proc.themeId.store (bit ? 1 : 0);
-            themeBtn.setButtonText (bit ? "8-BIT" : "MODERN");
+        header.onShellChanged = [this] (rare::ui::ShellStyle s) {
+            lnf.setShell (s);
+            applyShellToKnobs (s);
             repaint();
         };
-        addAndMakeVisible (themeBtn);
+        addAndMakeVisible (header);
 
         modeBox.addItemList ({ "Tape Stop", "Spin Up", "Scratch", "Rewind", "Backspin" }, 1);
         addAndMakeVisible (modeBox);
@@ -46,14 +43,21 @@ public:
         addAndMakeVisible (syncBox);
         syncAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "syncDiv", syncBox);
 
+        // Giant tactile Arcade Red STOP plunger button (right-click automatable)
         triggerBtn.setClickingTogglesState (true);
+        triggerBtn.setColour (juce::TextButton::buttonColourId, rare::ui::BrandPalette::accentStop);
+        triggerBtn.setColour (juce::TextButton::buttonOnColourId, rare::ui::BrandPalette::accentStop.darker (0.28f));
+        triggerBtn.setColour (juce::TextButton::textColourOffId, rare::ui::BrandPalette::cream);
+        triggerBtn.setColour (juce::TextButton::textColourOnId, rare::ui::BrandPalette::yellow);
+        triggerBtn.setTooltip ("Press to engage Tape Stop / Scratch — right-click to automate in DAW");
         addAndMakeVisible (triggerBtn);
         triggerAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "trigger", triggerBtn);
 
-        for (auto* k : { &kStopMs, &kStartMs, &kTone, &kMix, &kOutput })
+        for (auto* k : getKnobs())
             addAndMakeVisible (*k);
 
-        setSize (760, 440);
+        applyShellToKnobs (header.getShell());
+        setSize (780, 460);
         startTimerHz (30);
     }
 
@@ -61,50 +65,87 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (rare::ui::BrandPalette::bg);
-        const bool is8 = lnf.isEightBit();
+        const auto accent = rare::ui::BrandPalette::accentStop;
+        rare::ui::RackGraphics::drawRackChassis (g, getLocalBounds(), header.getShell(), accent);
 
-        auto header = getLocalBounds().removeFromTop (44);
-        g.setColour (rare::ui::BrandPalette::ink);
-        g.fillRect (header);
-        g.setColour (rare::ui::BrandPalette::purple);
-        g.fillRect (14, 11, 52, 22);
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.drawText ("RARE", 14, 11, 52, 22, juce::Justification::centred);
-        g.setFont (lnf.makeFont (16.0f, true));
-        g.drawText ("RARE STOP", 76, 10, 220, 24, juce::Justification::centredLeft);
-
-        auto deck = getLocalBounds().withTrimmedTop (92).removeFromTop (170).removeFromLeft (310).reduced (16, 4);
-        g.setColour (rare::ui::BrandPalette::ink);
-        if (is8) { g.fillRect (deck); g.setColour (rare::ui::BrandPalette::cream); g.drawRect (deck, 2); }
-        else { g.fillRoundedRectangle (deck.toFloat(), 8.0f); g.setColour (rare::ui::BrandPalette::border); g.drawRoundedRectangle (deck.toFloat(), 8.0f, 1.0f); }
+        // Recessed OLED showing pitch-drop curve + skidding pixel cassette throwing sparks
+        auto oled = getLocalBounds().withTrimmedTop (96).removeFromTop (170).removeFromLeft (460).reduced (18, 4);
+        rare::ui::RackGraphics::drawOledBezel (g, oled, accent, true);
+        auto inner = oled.reduced (12, 8);
 
         const float spd = proc.currentSpeed.load (std::memory_order_relaxed);
-        const float cx = deck.getX() + 86.0f;
-        const float cy = deck.getCentreY() * 1.0f;
-        const float R = 58.0f;
+        const int curve = static_cast<int> (proc.apvts.getRawParameterValue ("curve")->load());
 
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.drawEllipse (cx - R, cy - R, R * 2.0f, R * 2.0f, is8 ? 3.0f : 2.0f);
-        g.setColour (rare::ui::BrandPalette::yellow);
-        g.drawLine (cx, cy, cx + std::cos (angle) * R, cy + std::sin (angle) * R, is8 ? 4.0f : 2.5f);
+        // Pitch-drop curve trace
+        juce::Path p;
+        for (int i = 0; i <= 48; ++i)
+        {
+            const float t = static_cast<float> (i) / 48.0f;
+            float shaped = t;
+            if (curve == 1) shaped = t * t;
+            else if (curve == 2) shaped = t * t * (3.0f - 2.0f * t);
+            const float x = inner.getX() + t * (inner.getWidth() - 120.0f);
+            const float y = inner.getY() + 18.0f + shaped * (inner.getHeight() - 48.0f);
+            if (i == 0) p.startNewSubPath (x, y);
+            else p.lineTo (x, y);
+        }
+        g.setColour (accent.withAlpha (0.85f));
+        g.strokePath (p, juce::PathStrokeType (2.2f));
 
-        g.setFont (lnf.makeFont (22.0f, true));
+        // Pixel cassette skidding and throwing sparks while braking
+        const bool braking = (spd < 0.96f);
+        const float skidOffset = braking ? std::sin (animPhase * 4.5f) * 3.0f : 0.0f;
+        static const char* kCassette[6] = {
+            "CCCCCCCCCC",
+            "CWWCCCCWWC",
+            "CWWCCCCWWC",
+            "CCCCCCCCCC",
+            "CCRRRRRRCC",
+            ".CCCCCCCC."
+        };
+        const float cx = static_cast<float> (inner.getRight() - 102) + skidOffset;
+        const float cy = static_cast<float> (inner.getCentreY() - 18);
+        rare::ui::RackGraphics::drawPixelSprite (
+            g, cx, cy, 4.5f, kCassette, 6, 10, [&] (char ch) -> juce::Colour {
+                if (ch == 'C') return rare::ui::BrandPalette::cream;
+                if (ch == 'W') return rare::ui::BrandPalette::oledBg;
+                if (ch == 'R') return accent;
+                return juce::Colours::transparentBlack;
+            });
+
+        if (braking)
+        {
+            for (int s = 0; s < 5; ++s)
+            {
+                const float sx = cx - 6.0f - std::fmod (animPhase * 18.0f + s * 9.0f, 32.0f);
+                const float sy = cy + 20.0f - std::abs (std::sin (animPhase * 3.0f + s)) * 12.0f;
+                g.setColour (s % 2 == 0 ? rare::ui::BrandPalette::yellow : accent);
+                g.fillRect (sx, sy, 4.0f, 4.0f);
+            }
+        }
+
+        // Speed readout
+        g.setFont (lnf.makeFont (20.0f, true));
         g.setColour (rare::ui::BrandPalette::cream);
-        g.drawText (juce::String (spd, 2) + "x", deck.getX() + 156, deck.getCentreY() - 20, 110, 28, juce::Justification::centredLeft);
-        g.setFont (lnf.makeFont (11.0f, true));
-        g.setColour (spd < 0.05f ? rare::ui::BrandPalette::purple : rare::ui::BrandPalette::yellow);
-        g.drawText (spd < -0.05f ? "REVERSE" : (spd < 0.05f ? "STOPPED" : "PLAYING"),
-                    deck.getX() + 156, deck.getCentreY() + 10, 110, 18, juce::Justification::centredLeft);
+        g.drawText (juce::String (spd, 2) + "x", inner.getRight() - 104, inner.getBottom() - 34, 98, 22, juce::Justification::centredRight);
+        g.setFont (lnf.makeFont (10.5f, true));
+        g.setColour (braking ? accent : rare::ui::BrandPalette::yellow);
+        g.drawText (spd < -0.05f ? "REVERSE" : (spd < 0.05f ? "STOPPED" : (braking ? "BRAKING!" : "LIVE")),
+                    inner.getX() + 4, inner.getBottom() - 18, 120, 16, juce::Justification::centredLeft);
+
+        // Recessed bezel ring around the giant Arcade Red STOP plunger button
+        auto plungerZone = triggerBtn.getBounds().expanded (6);
+        g.setColour (juce::Colour (0xFF0A0908));
+        g.fillRoundedRectangle (plungerZone.toFloat(), 14.0f);
+        g.setColour (accent.withAlpha (0.5f));
+        g.drawRoundedRectangle (plungerZone.toFloat(), 14.0f, 1.5f);
     }
 
     void resized() override
     {
-        auto top = getLocalBounds().removeFromTop (44);
-        themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
+        header.setBounds (getLocalBounds().removeFromTop (48));
 
-        auto bar = getLocalBounds().withTrimmedTop (50).removeFromTop (36).reduced (16, 4);
+        auto bar = getLocalBounds().withTrimmedTop (54).removeFromTop (36).reduced (18, 4);
         modeBox.setBounds (bar.removeFromLeft (145));
         bar.removeFromLeft (8);
         syncBox.setBounds (bar.removeFromLeft (120));
@@ -113,31 +154,39 @@ public:
         bar.removeFromLeft (8);
         scratchBox.setBounds (bar.removeFromLeft (120));
 
-        triggerBtn.setBounds (getLocalBounds().withTrimmedTop (96).removeFromTop (162).withTrimmedLeft (318).reduced (16, 4));
+        auto rightBay = getLocalBounds().withTrimmedTop (96).removeFromTop (170).withTrimmedLeft (468).reduced (22, 16);
+        triggerBtn.setBounds (rightBay);
 
-        auto knobsArea = getLocalBounds().withTrimmedTop (272).reduced (16, 6);
-        rare::ui::LabeledKnob* knobs[] = { &kStopMs, &kStartMs, &kTone, &kMix, &kOutput };
+        auto knobsArea = getLocalBounds().withTrimmedTop (276).withTrimmedBottom (16).reduced (18, 6);
+        auto knobs = getKnobs();
         const int kw = knobsArea.getWidth() / 5;
         for (int i = 0; i < 5; ++i)
-            knobs[i]->setBounds (knobsArea.getX() + i * kw, knobsArea.getY(), kw - 6, 150);
+            knobs[static_cast<size_t> (i)]->setBounds (knobsArea.getX() + i * kw, knobsArea.getY(), kw - 6, 150);
     }
 
 private:
-    void timerCallback() override
+    std::array<rare::ui::LabeledKnob*, 5> getKnobs()
     {
-        angle += 0.07f * proc.currentSpeed.load (std::memory_order_relaxed);
-        repaint();
+        return { &kStopMs, &kStartMs, &kTone, &kMix, &kOutput };
     }
+
+    void applyShellToKnobs (rare::ui::ShellStyle s)
+    {
+        for (auto* k : getKnobs())
+            k->applyShell (s);
+    }
+
+    void timerCallback() override { animPhase += 0.12f; repaint(); }
 
     RareStopProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
-    juce::TextButton themeBtn;
+    rare::ui::RackHeaderBar header;
     juce::ComboBox modeBox, curveBox, scratchBox, syncBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAtt, curveAtt, scratchAtt, syncAtt;
     rare::ui::AutomatableButton triggerBtn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> triggerAtt;
     rare::ui::LabeledKnob kStopMs, kStartMs, kTone, kMix, kOutput;
-    float angle = 0.0f;
+    float animPhase = 0.0f;
 };
 } // namespace
 

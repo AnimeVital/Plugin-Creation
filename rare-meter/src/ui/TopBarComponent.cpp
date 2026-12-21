@@ -24,6 +24,18 @@ TopBarComponent::TopBarComponent()
         addAndMakeVisible (b);
     }
 
+    shellBtn.setButtonText (UpdatePreferences::isCreamShell() ? "CREAM" : "BLACK");
+    shellBtn.setTooltip ("Switch Rare Rack shell between Matte-Black and Studio Cream");
+    shellBtn.onClick = [this]
+    {
+        const bool nextCream = ! UpdatePreferences::isCreamShell();
+        UpdatePreferences::setCreamShell (nextCream);
+        shellBtn.setButtonText (nextCream ? "CREAM" : "BLACK");
+        if (onThemeChanged)
+            onThemeChanged (currentTheme, crtGlow);
+    };
+    addAndMakeVisible (shellBtn);
+
     themeBtn.onClick = [this]
     {
         currentTheme = (currentTheme == ThemeId::Modern) ? ThemeId::EightBit : ThemeId::Modern;
@@ -32,6 +44,7 @@ TopBarComponent::TopBarComponent()
             onThemeChanged (currentTheme, crtGlow);
     };
     addAndMakeVisible (themeBtn);
+    addAndMakeVisible (updateControl);
 
     crtBtn.setClickingTogglesState (true);
     crtBtn.setToggleState (true, juce::dontSendNotification);
@@ -108,7 +121,7 @@ void TopBarComponent::setThemeState (ThemeId theme, bool crtEnabled)
 {
     currentTheme = theme;
     crtGlow = crtEnabled;
-    themeBtn.setButtonText (theme == ThemeId::Modern ? "Theme: Modern" : "Theme: 8-BIT");
+    themeBtn.setButtonText (theme == ThemeId::Modern ? "Modern" : "8-BIT");
     themeBtn.setToggleState (theme == ThemeId::EightBit, juce::dontSendNotification);
     crtBtn.setVisible (theme == ThemeId::EightBit);
     crtBtn.setToggleState (crtEnabled, juce::dontSendNotification);
@@ -150,19 +163,23 @@ void TopBarComponent::resized()
 {
     auto area = getLocalBounds().reduced (10, 6);
 
-    // Row 1: Brand (left) | Layout Presets (center) | Theme + CRT (right)
+    // Row 1: Brand (left) | Layout Presets (center) | Update + Shell + Theme + CRT (right)
     auto row1 = area.removeFromTop (24);
-    row1.removeFromLeft (180); // brand title space
+    row1.removeFromLeft (236); // Arcade hand + RM-01 + RARE METER + v0.3.0
 
     if (crtBtn.isVisible())
     {
-        crtBtn.setBounds (row1.removeFromRight (44));
+        crtBtn.setBounds (row1.removeFromRight (40));
         row1.removeFromRight (4);
     }
-    themeBtn.setBounds (row1.removeFromRight (112));
-    row1.removeFromRight (12);
+    themeBtn.setBounds (row1.removeFromRight (64));
+    row1.removeFromRight (4);
+    shellBtn.setBounds (row1.removeFromRight (58));
+    row1.removeFromRight (4);
+    updateControl.setBounds (row1.removeFromRight (158));
+    row1.removeFromRight (6);
 
-    const int presetW = 68;
+    const int presetW = 64;
     const int totalPresetsW = 5 * presetW + 16;
     auto presetArea = row1.withSizeKeepingCentre (std::min (totalPresetsW, row1.getWidth()), 24);
     for (int i = 0; i < 5; ++i)
@@ -199,13 +216,45 @@ void TopBarComponent::paint (juce::Graphics& g)
     auto area = getLocalBounds().reduced (10, 6);
     auto row1 = area.removeFromTop (24);
 
-    // Brand mark
+    // Embedded 06 Arcade Hand vector mark
+    {
+        const float ox = static_cast<float> (row1.getX() + 2);
+        const float oy = static_cast<float> (row1.getY() + 2);
+        const float s = 1.65f;
+        auto px = [&] (int gx, int gy, int gw, int gh, juce::Colour c) {
+            g.setColour (c);
+            g.fillRect (ox + gx * s, oy + gy * s, gw * s, gh * s);
+        };
+        px (2, 1, 2, 5, tokens.textPrimary);
+        px (8, 1, 2, 5, tokens.textPrimary);
+        px (4, 4, 4, 2, tokens.textPrimary);
+        px (1, 5, 2, 3, tokens.textPrimary);
+        px (2, 6, 8, 4, tokens.textPrimary);
+        px (3, 10, 6, 2, tokens.accentPrimary);
+        row1.removeFromLeft (24);
+    }
+
+    // RM-01 Cyan catalog badge
+    auto catBadge = row1.removeFromLeft (44).reduced (0, 2);
     g.setColour (tokens.accentPrimary);
-    g.setFont (tokens.makeFont (16.5f, true));
-    g.drawText ("RARE METER", row1.removeFromLeft (114), juce::Justification::centredLeft);
+    g.fillRoundedRectangle (catBadge.toFloat(), 4.0f);
+    g.setColour (juce::Colour (0xFF080808));
+    g.setFont (tokens.makeFont (10.5f, true));
+    g.drawText ("RM-01", catBadge, juce::Justification::centred);
+    row1.removeFromLeft (6);
+
+    // Brand mark
+    g.setColour (tokens.textPrimary);
+    g.setFont (tokens.makeFont (15.0f, true));
+    g.drawText ("RARE METER", row1.removeFromLeft (104), juce::Justification::centredLeft);
+
+    // Version pill
+    auto verPill = row1.removeFromLeft (48).reduced (0, 3);
+    g.setColour (tokens.bgMeterWell);
+    g.fillRoundedRectangle (verPill.toFloat(), 4.0f);
     g.setColour (tokens.textMuted);
-    g.setFont (tokens.makeFont (tokens.captionSize, false));
-    g.drawText ("8 BIT ENG.", row1.removeFromLeft (66), juce::Justification::centredLeft);
+    g.setFont (tokens.makeFont (9.5f, true));
+    g.drawText ("v" + juce::String (JucePlugin_VersionString), verPill, juce::Justification::centred);
 
     area.removeFromTop (6);
     auto row2 = area.removeFromTop (24);

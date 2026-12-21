@@ -2,6 +2,7 @@
 
 #include "DesignTokens.h"
 #include "dsp/PlatformModel.h"
+#include <ui/RareUpdateChecker.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 #include <vector>
@@ -46,10 +47,12 @@ private:
     int spotifySubMode = 0; // 0=Normal, 1=Loud, 2=Quiet
     rare::dsp::PlatformEvaluation currentEval {};
 
-    // Row 1 controls: Layout presets + Theme switch
+    // Row 1 controls: Layout presets + Shell + Theme switch
     std::array<juce::TextButton, 5> layoutBtns;
+    juce::TextButton shellBtn { "SHELL" };
     juce::TextButton themeBtn { "8-BIT" };
     juce::TextButton crtBtn { "CRT" };
+    UpdateControl updateControl { "rare-meter", JucePlugin_VersionString };
 
     // Row 2 controls: Platform preview buttons + Spotify mode selector
     juce::TextButton offBtn { "Off" };

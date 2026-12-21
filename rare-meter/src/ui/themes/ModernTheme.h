@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../DesignTokens.h"
+#include <ui/RareUpdateChecker.h>
 
 namespace rare::ui
 {
@@ -11,24 +12,26 @@ inline DesignTokens makeModernTheme()
     t.id = ThemeId::Modern;
     t.name = "Modern";
 
-    // Studio dark flat palette
-    t.bgCanvas        = juce::Colour (0xff0b0e13);
-    t.bgPanel         = juce::Colour (0xff131822);
-    t.bgPanelElevated = juce::Colour (0xff1b2230);
-    t.bgMeterWell     = juce::Colour (0xff0a0d12);
-    t.border          = juce::Colour (0xff253042);
-    t.borderAccent    = juce::Colour (0xff38bdf8);
-    t.gridLine        = juce::Colour (0xff1e293b);
+    const bool cream = UpdatePreferences::isCreamShell();
 
-    t.textPrimary     = juce::Colour (0xfff1f5f9);
-    t.textSecondary   = juce::Colour (0xff94a3b8);
-    t.textMuted       = juce::Colour (0xff64748b);
+    // The Rare Rack palette (Matte-Black #141210 default or Studio Cream #EADFC2) with dark #090807 OLED wells
+    t.bgCanvas        = cream ? juce::Colour (0xFFEADFC2) : juce::Colour (0xFF141210);
+    t.bgPanel         = cream ? juce::Colour (0xFF1A1714) : juce::Colour (0xFF161310);
+    t.bgPanelElevated = cream ? juce::Colour (0xFF231F1B) : juce::Colour (0xFF1E1A16);
+    t.bgMeterWell     = juce::Colour (0xFF090807);
+    t.border          = cream ? juce::Colour (0xFFBBA984) : juce::Colour (0xFF2E2823);
+    t.borderAccent    = juce::Colour (0xFF38BDF8);
+    t.gridLine        = juce::Colour (0xFF231E1A);
 
-    t.accentPrimary   = juce::Colour (0xff38bdf8); // crisp studio cyan (Mix)
-    t.accentSecondary = juce::Colour (0xffa78bfa); // violet (Short-term / Avg)
-    t.accentReference = juce::Colour (0xfff472b6); // rose-magenta (Reference B)
-    t.accentPreview   = juce::Colour (0xfff59e0b); // amber warning (PREVIEW)
-    t.accentSnapshot  = juce::Colour (0xff2dd4bf); // teal (Frozen Snapshot)
+    t.textPrimary     = juce::Colour (0xFFEADFC2);
+    t.textSecondary   = juce::Colour (0xFFB5AA98);
+    t.textMuted       = juce::Colour (0xFF8A8072);
+
+    t.accentPrimary   = juce::Colour (0xFF38BDF8); // RM-01 signature Cyan
+    t.accentSecondary = juce::Colour (0xFFA855F7); // Electric Purple (Short-term / Avg)
+    t.accentReference = juce::Colour (0xFFF472B6); // Rose-magenta (Reference B)
+    t.accentPreview   = juce::Colour (0xFFF5C518); // Rare Yellow (PREVIEW)
+    t.accentSnapshot  = juce::Colour (0xFF2DD4BF); // Teal (Frozen Snapshot)
 
     t.meterSafe       = juce::Colour (0xff22c55e);
     t.meterTarget     = juce::Colour (0xff38bdf8);

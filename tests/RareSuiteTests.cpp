@@ -2,7 +2,9 @@
 #include <catch2/catch_approx.hpp>
 #include <dsp/RareDspCore.h>
 #include <dsp/ModulatedDelay.h>
+#include <util/Sha256.h>
 #include <cmath>
+#include <string>
 #include <vector>
 
 TEST_CASE ("SeededRng determinism and distribution", "[rare_dsp]")
@@ -34,7 +36,6 @@ TEST_CASE ("DoubleBiquad Bell & Cut frequency response accuracy", "[rare_dsp]")
 
     rare::dsp::DoubleBiquad hp;
     hp.setCoefficients (rare::dsp::DoubleBiquad::Type::HighPass, 192000.0, 20.0, 0.707);
-    // Stability check at 192 kHz / 20 Hz
     float peak = 0.0f;
     for (int i = 0; i < 4096; ++i)
     {
@@ -81,4 +82,15 @@ TEST_CASE ("ModulatedDelay pass-through when depth is zero and stereo spread dec
             maxDiff = std::max (maxDiff, std::abs (l - r));
     }
     REQUIRE (maxDiff > 0.05f);
+}
+
+TEST_CASE ("Sha256 matches FIPS 180-4 NIST test vectors", "[rare_updater]")
+{
+    REQUIRE (rare::util::Sha256::hashBytes ("", 0)
+             == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    REQUIRE (rare::util::Sha256::hashBytes ("abc", 3)
+             == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    const std::string longMsg = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    REQUIRE (rare::util::Sha256::hashBytes (longMsg.data(), longMsg.size())
+             == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
 }

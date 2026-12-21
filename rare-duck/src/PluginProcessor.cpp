@@ -8,29 +8,26 @@ class RareDuckEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit RareDuckEditor (RareDuckProcessor& p)
         : juce::AudioProcessorEditor (&p), proc (p),
-          kDepth (p.apvts, "depth", "DEPTH", this),
-          kShape (p.apvts, "shape", "SHAPE", this),
-          kSmooth (p.apvts, "smooth", "DE-CLICK", this, true),
-          kThresh (p.apvts, "threshold", "THRESH", this, true),
-          kTrigHz (p.apvts, "trigFreq", "TRIG Hz", this, true),
-          kLook (p.apvts, "lookahead", "LOOK MS", this),
-          kMix (p.apvts, "mix", "MIX", this, true),
-          kOutput (p.apvts, "output", "OUTPUT", this)
+          header ("RM-06", "RARE DUCK", "rare-duck", JucePlugin_VersionString, rare::ui::BrandPalette::accentDuck),
+          kDepth (p.apvts, "depth", "DEPTH", this, rare::ui::BrandPalette::accentDuck),
+          kShape (p.apvts, "shape", "SHAPE", this, rare::ui::BrandPalette::accentDuck),
+          kSmooth (p.apvts, "smooth", "DE-CLICK", this, rare::ui::BrandPalette::purple),
+          kThresh (p.apvts, "threshold", "THRESH", this, rare::ui::BrandPalette::purple),
+          kTrigHz (p.apvts, "trigFreq", "TRIG Hz", this, rare::ui::BrandPalette::purple),
+          kLook (p.apvts, "lookahead", "LOOK MS", this, rare::ui::BrandPalette::accentDuck),
+          kMix (p.apvts, "mix", "MIX", this, rare::ui::BrandPalette::accentDuck),
+          kOutput (p.apvts, "output", "OUTPUT", this, rare::ui::BrandPalette::cream)
     {
         setLookAndFeel (&lnf);
-        lnf.setTheme (proc.themeId.load() == 1 ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
+        lnf.setAccent (rare::ui::BrandPalette::accentDuck);
+        lnf.setShell (header.getShell());
 
-        themeBtn.setClickingTogglesState (true);
-        themeBtn.setToggleState (lnf.isEightBit(), juce::dontSendNotification);
-        themeBtn.setButtonText (lnf.isEightBit() ? "8-BIT" : "MODERN");
-        themeBtn.onClick = [this] {
-            const bool bit = themeBtn.getToggleState();
-            lnf.setTheme (bit ? rare::ui::ThemeId::EightBit : rare::ui::ThemeId::Modern);
-            proc.themeId.store (bit ? 1 : 0);
-            themeBtn.setButtonText (bit ? "8-BIT" : "MODERN");
+        header.onShellChanged = [this] (rare::ui::ShellStyle s) {
+            lnf.setShell (s);
+            applyShellToKnobs (s);
             repaint();
         };
-        addAndMakeVisible (themeBtn);
+        addAndMakeVisible (header);
 
         modeBox.addItemList ({ "Sync", "Sidechain", "Detect" }, 1);
         addAndMakeVisible (modeBox);
@@ -44,10 +41,11 @@ public:
         addAndMakeVisible (lenBox);
         lenAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "length", lenBox);
 
-        for (auto* k : { &kDepth, &kShape, &kSmooth, &kThresh, &kTrigHz, &kLook, &kMix, &kOutput })
+        for (auto* k : getKnobs())
             addAndMakeVisible (*k);
 
-        setSize (780, 455);
+        applyShellToKnobs (header.getShell());
+        setSize (780, 465);
         startTimerHz (30);
     }
 
@@ -55,102 +53,136 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (rare::ui::BrandPalette::bg);
-        const bool is8 = lnf.isEightBit();
+        const auto accent = rare::ui::BrandPalette::accentDuck;
+        rare::ui::RackGraphics::drawRackChassis (g, getLocalBounds(), header.getShell(), accent);
 
-        auto header = getLocalBounds().removeFromTop (44);
-        g.setColour (rare::ui::BrandPalette::ink);
-        g.fillRect (header);
-        g.setColour (rare::ui::BrandPalette::purple);
-        g.fillRect (14, 11, 52, 22);
-        g.setColour (rare::ui::BrandPalette::cream);
-        g.setFont (lnf.makeFont (12.0f, true));
-        g.drawText ("RARE", 14, 11, 52, 22, juce::Justification::centred);
-        g.setFont (lnf.makeFont (16.0f, true));
-        g.drawText ("RARE DUCK", 76, 10, 220, 24, juce::Justification::centredLeft);
+        auto oled = getLocalBounds().withTrimmedTop (94).removeFromTop (168).reduced (18, 4);
+        rare::ui::RackGraphics::drawOledBezel (g, oled, accent, true);
+        auto inner = oled.reduced (10, 8);
 
-        auto area = getLocalBounds().withTrimmedTop (92).removeFromTop (165).reduced (16, 4);
-        g.setColour (rare::ui::BrandPalette::ink);
-        if (is8) { g.fillRect (area); g.setColour (rare::ui::BrandPalette::cream); g.drawRect (area, 2); }
-        else { g.fillRoundedRectangle (area.toFloat(), 8.0f); g.setColour (rare::ui::BrandPalette::border); g.drawRoundedRectangle (area.toFloat(), 8.0f, 1.0f); }
+        const int curveW = inner.getWidth() - 88;
+        auto curveRect = inner.withWidth (curveW);
 
         // Beat grid
-        g.setColour (rare::ui::BrandPalette::purple.withAlpha (0.35f));
+        g.setColour (accent.withAlpha (0.16f));
         for (int i = 1; i < 4; ++i)
-            g.drawVerticalLine (area.getX() + (area.getWidth() * i) / 4, static_cast<float> (area.getY() + 4), static_cast<float> (area.getBottom() - 4));
+            g.drawVerticalLine (curveRect.getX() + (curveRect.getWidth() * i) / 4,
+                                static_cast<float> (curveRect.getY()), static_cast<float> (curveRect.getBottom()));
 
         const int preset = static_cast<int> (proc.apvts.getRawParameterValue ("curvePreset")->load());
         const float depth = proc.apvts.getRawParameterValue ("depth")->load() * 0.01f;
         const float shape = proc.apvts.getRawParameterValue ("shape")->load() * 0.01f;
-        const int steps = is8 ? 24 : 120;
 
-        juce::Path p;
-        for (int i = 0; i <= steps; ++i)
+        juce::Path p, fill;
+        for (int i = 0; i <= 100; ++i)
         {
-            const float t = static_cast<float> (i) / steps;
+            const float t = static_cast<float> (i) / 100.0f;
             const float gVal = 1.0f - depth * (1.0f - RareDuckProcessor::evaluateCurve (t, preset, shape));
-            const float x = area.getX() + 6.0f + t * (area.getWidth() - 12.0f);
-            const float y = area.getBottom() - 10.0f - gVal * (area.getHeight() - 20.0f);
-            if (is8 && i < steps)
+            const float x = curveRect.getX() + t * curveRect.getWidth();
+            const float y = curveRect.getBottom() - 6.0f - gVal * (curveRect.getHeight() - 12.0f);
+            if (i == 0)
             {
-                const float bw = (area.getWidth() - 12.0f) / steps;
-                g.setColour (rare::ui::BrandPalette::purple.withAlpha (0.35f));
-                g.fillRect (x, y, bw - 2.0f, static_cast<float> (area.getBottom() - 10) - y);
-                g.setColour (rare::ui::BrandPalette::cream);
-                g.fillRect (x, y - 2.0f, bw - 2.0f, 4.0f);
+                p.startNewSubPath (x, y);
+                fill.startNewSubPath (x, static_cast<float> (curveRect.getBottom() - 6));
+                fill.lineTo (x, y);
             }
-            else if (! is8)
+            else
             {
-                if (i == 0) p.startNewSubPath (x, y);
-                else p.lineTo (x, y);
+                p.lineTo (x, y);
+                fill.lineTo (x, y);
             }
         }
-        if (! is8)
-        {
-            g.setColour (rare::ui::BrandPalette::cream);
-            g.strokePath (p, juce::PathStrokeType (2.4f));
-        }
+        fill.lineTo (static_cast<float> (curveRect.getRight()), static_cast<float> (curveRect.getBottom() - 6));
+        fill.closeSubPath();
+        g.setColour (accent.withAlpha (0.18f));
+        g.fillPath (fill);
+        g.setColour (accent);
+        g.strokePath (p, juce::PathStrokeType (2.4f));
 
+        // Playhead
         const float phase = proc.currentPhase.load (std::memory_order_relaxed);
-        const float px = area.getX() + 6.0f + phase * (area.getWidth() - 12.0f);
+        const float px = curveRect.getX() + phase * curveRect.getWidth();
         g.setColour (rare::ui::BrandPalette::yellow);
-        g.drawVerticalLine (static_cast<int> (px), static_cast<float> (area.getY() + 4), static_cast<float> (area.getBottom() - 4));
+        g.drawVerticalLine (static_cast<int> (px), static_cast<float> (curveRect.getY()), static_cast<float> (curveRect.getBottom()));
 
-        if (phase < 0.14f)
-        {
-            g.setColour (rare::ui::BrandPalette::yellow);
-            g.fillRect (area.getX() + 12, area.getY() + 10, 56, 20);
-            g.setColour (rare::ui::BrandPalette::bg);
-            g.setFont (lnf.makeFont (11.0f, true));
-            g.drawText ("KICK!", area.getX() + 12, area.getY() + 10, 56, 20, juce::Justification::centred);
-        }
+        // 8-bit yellow pixel duck visibly crouching/ducking proportional to gain reduction
+        const float curGain = std::clamp (proc.currentGain.load (std::memory_order_relaxed), 0.0f, 1.0f);
+        const float duckAmount = 1.0f - curGain; // 0 = standing tall, 1 = crouched low
+        const bool crouched = duckAmount > 0.35f;
+
+        static const char* kDuckTall[9] = {
+            "...YYY..",
+            "..YYEYO.",
+            "..YYYY..",
+            "...YY...",
+            ".YYYYYY.",
+            "YYYYYYYY",
+            ".YYYYYY.",
+            "..O..O..",
+            ".OO..OO."
+        };
+        static const char* kDuckLow[9] = {
+            "........",
+            "........",
+            "..YYY...",
+            ".YYEYO..",
+            "YYYYYYYY",
+            "YYYYYYYY",
+            ".YYYYYY.",
+            "..O..O..",
+            ".OO..OO."
+        };
+        const float duckX = static_cast<float> (inner.getRight() - 68);
+        const float duckY = static_cast<float> (inner.getBottom() - 56) + duckAmount * 14.0f;
+        rare::ui::RackGraphics::drawPixelSprite (
+            g, duckX, duckY, 5.5f, crouched ? kDuckLow : kDuckTall, 9, 8, [] (char ch) -> juce::Colour {
+                if (ch == 'Y') return rare::ui::BrandPalette::yellow;
+                if (ch == 'O') return rare::ui::BrandPalette::accentVinyl;
+                if (ch == 'E') return rare::ui::BrandPalette::oledBg;
+                return juce::Colours::transparentBlack;
+            });
+
+        g.setColour (accent);
+        g.setFont (lnf.makeFont (10.0f, true));
+        g.drawText ("GR " + juce::String (static_cast<int> (std::round (duckAmount * 100.0f))) + "%",
+                    inner.getRight() - 78, inner.getY() + 2, 74, 14, juce::Justification::centredRight);
     }
 
     void resized() override
     {
-        auto top = getLocalBounds().removeFromTop (44);
-        themeBtn.setBounds (top.removeFromRight (96).reduced (8, 8));
+        header.setBounds (getLocalBounds().removeFromTop (48));
 
-        auto bar = getLocalBounds().withTrimmedTop (50).removeFromTop (36).reduced (16, 4);
+        auto bar = getLocalBounds().withTrimmedTop (54).removeFromTop (36).reduced (18, 4);
         modeBox.setBounds (bar.removeFromLeft (130));
         bar.removeFromLeft (8);
         curveBox.setBounds (bar.removeFromLeft (150));
         bar.removeFromLeft (8);
         lenBox.setBounds (bar.removeFromLeft (105));
 
-        auto area = getLocalBounds().withTrimmedTop (265).reduced (14, 6);
-        rare::ui::LabeledKnob* knobs[] = { &kDepth, &kShape, &kSmooth, &kThresh, &kTrigHz, &kLook, &kMix, &kOutput };
+        auto area = getLocalBounds().withTrimmedTop (270).withTrimmedBottom (16).reduced (16, 6);
+        auto knobs = getKnobs();
         const int kw = area.getWidth() / 8;
         for (int i = 0; i < 8; ++i)
-            knobs[i]->setBounds (area.getX() + i * kw, area.getY(), kw - 2, 165);
+            knobs[static_cast<size_t> (i)]->setBounds (area.getX() + i * kw, area.getY(), kw - 2, 165);
     }
 
 private:
+    std::array<rare::ui::LabeledKnob*, 8> getKnobs()
+    {
+        return { &kDepth, &kShape, &kSmooth, &kThresh, &kTrigHz, &kLook, &kMix, &kOutput };
+    }
+
+    void applyShellToKnobs (rare::ui::ShellStyle s)
+    {
+        for (auto* k : getKnobs())
+            k->applyShell (s);
+    }
+
     void timerCallback() override { repaint(); }
 
     RareDuckProcessor& proc;
     rare::ui::RareLookAndFeel lnf;
-    juce::TextButton themeBtn;
+    rare::ui::RackHeaderBar header;
     juce::ComboBox modeBox, curveBox, lenBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAtt, curveAtt, lenAtt;
     rare::ui::LabeledKnob kDepth, kShape, kSmooth, kThresh, kTrigHz, kLook, kMix, kOutput;
